@@ -4,6 +4,7 @@ Strata separates low-level world mutation from interactive placement:
 
 - `World.place` validates a concrete `Placeable` and mutates the world.
 - `PlacementController` manages a selected factory, hover or explicit previews, additional validation, and placement calls.
+- `World.relocate` moves an existing object; see [Objects](Objects.md#move-an-object).
 - `TilePathResolver` and `TilePathSelection` select logical tile chains independently of objects and worlds.
 - Game code decides tool modes, drag policy, selection UI, sounds, and what to do after a successful placement.
 
@@ -31,6 +32,10 @@ placement {
 ```
 
 The block is optional. It snapshots `PlacementSettings`; a controller is created for each registered world. Object preview settings configure the placement controller and the Debug Move tool. Entity preview settings configure Debug Spawn and Move previews. Both preview types default to enabled with green valid and red invalid tints. The custom validator supplements geometric `World.canPlace` rules.
+
+The rules apply to all registered worlds and do not receive the world as an argument. In a game with several worlds, use `strata.world` inside the rule, which is the world whose controller is running.
+
+[Building a Game](Building-a-Game.md) contains a complete construction tool with rules, costs, and messages.
 
 ## Explain rejections
 
@@ -64,7 +69,45 @@ when {
 
 `reason` is `EXTERNAL_VALIDATOR_REJECTED` for all game rules and names the failed check for all engine rules. Strata neither interprets nor translates `rejectionId` and `detail`; only the Debug UI prints them.
 
-`validator` and `rejectionFor` can be combined, and both must allow a placement. Game rules run only for positions that passed the engine checks, and `rejectionFor` only after `validator` accepted. Previews are validated every frame, so keep both cheap and free of side effects.
+`validator` and `rejectionFor` can be combined, and both must allow a placement. The first failing check determines the reason:
+
+| | Check | `reason` | `rejectionId` and `detail` |
+| --- | --- | --- | --- |
+| 1 | Footprint inside the world | `FOOTPRINT_OUTSIDE_WORLD` | `null` |
+| 2 | Tiles free of objects | `OCCUPIED_TILE` | `null` |
+| 3 | No conflict with an earlier preview of the same gesture | `RESERVED_TILE_CONFLICT` | `null` |
+| 4 | `validator` | `EXTERNAL_VALIDATOR_REJECTED` | `null` |
+| 5 | `rejectionFor` | `EXTERNAL_VALIDATOR_REJECTED` | From the returned `PlacementRejection` |
+
+Game rules therefore only see positions that are free and inside the world. Previews are validated every frame, so keep both cheap and free of side effects.
+
+### Show a message to the player
+
+Translate diagnostics in one place. Because `rejectionId` is an identifier of the game, a missing case is easy to notice:
+
+```kotlin
+fun messageFor(diagnostic: PlacementDiagnostic): String? = when (diagnostic.reason) {
+    null -> null
+    PlacementFailureReason.FOOTPRINT_OUTSIDE_WORLD -> "Outside the map"
+    PlacementFailureReason.OCCUPIED_TILE,
+    PlacementFailureReason.RESERVED_TILE_CONFLICT -> "Something is in the way"
+    PlacementFailureReason.EXTERNAL_VALIDATOR_REJECTED -> when (diagnostic.rejectionId) {
+        BuildRule.NO_ROAD -> "Needs a road"
+        BuildRule.TOO_EXPENSIVE -> "${diagnostic.detail} gold missing"
+        else -> "Cannot build here"
+    }
+}
+```
+
+Which diagnostic to read depends on the moment:
+
+| Property | Describes | Reset |
+| --- | --- | --- |
+| `currentDiagnostic` | The hovered position, or the last position of an explicit preview | `null` without a valid hover target or selection |
+| `previewDiagnostics` | Every shown preview, in the order of `previews` | Together with the previews |
+| `lastPlacementDiagnostics` | Every distinct origin of the latest `placeAt` call or finished path | At the next such call |
+
+`diagnose(placeable, position)` runs the same checks for any object and position without a preview, for example to find suitable positions for an AI player.
 
 ## Select and place
 
@@ -121,9 +164,66 @@ val placed: List<PlacedObject> = placement.placeAt(origins)
 placement.clearPreviewPositions()
 ```
 
-Batch placement also ignores duplicate origins, proceeds in order, and is non-transactional: successful earlier placements remain if later positions fail.
+Batch placement also ignores duplicate origins, proceeds in order, and is non-transactional: successful earlier placements remain if later positions fail. It calls the factory once per origin.
 
-A game-side drag controller can choose a rectangle, calculate footprint-aligned origins, call `previewAt` during a drag, call batch `placeAt` on release, and always clear explicit mode. The built-in Debug Build tool follows the same placement-controller boundary.
+The rules run again for each origin, after the earlier objects of the batch were placed. If a rule depends on something that changes with every object, such as money, the game has to account for it. `rejectionFor` sees the state before the caller pays for the batch, so a batch can cost more than is available. Either limit the origins before calling `placeAt`, or place one by one and pay in between:
+
+```kotlin
+for (origin in origins) {
+    val placed = placement.placeAt(origin) ?: continue
+    economy.spend(economy.costOf(placed.placeable))
+}
+```
+
+With this loop, `lastPlacementDiagnostics` describes only the last origin. Previews of a batch do not include such costs either.
+
+A game-side drag controller chooses a rectangle, calculates footprint-aligned origins, calls `previewAt` during the drag, calls `placeAt` on release, and always leaves explicit mode:
+
+```kotlin
+class DragBuildTool(private val placement: PlacementController) {
+    private var start: TilePosition? = null
+
+    fun begin(position: TilePosition): Boolean {
+        if (placement.selectedFactory == null) return false
+        start = position
+        placement.previewAt(listOf(position))
+        return true
+    }
+
+    fun dragTo(position: TilePosition): Boolean {
+        val from = start ?: return false
+        placement.previewAt(origins(from, position))
+        return true
+    }
+
+    fun finish(position: TilePosition): Boolean {
+        val from = start ?: return false
+        placement.placeAt(origins(from, position))
+        cancel()
+        return true
+    }
+
+    fun cancel() {
+        start = null
+        placement.clearPreviewPositions()
+    }
+
+    /** Origins from the start towards the end, one footprint apart. */
+    private fun origins(from: TilePosition, to: TilePosition): List<TilePosition> {
+        val offsets = placement.selectedPlaceable?.footprint?.offsets ?: return emptyList()
+        val width = offsets.maxOf { it.x } - offsets.minOf { it.x } + 1
+        val height = offsets.maxOf { it.y } - offsets.minOf { it.y } + 1
+        return steps(from.y, to.y, height).flatMap { y ->
+            steps(from.x, to.x, width).map { x -> TilePosition(x, y) }
+        }
+    }
+
+    private fun steps(from: Int, to: Int, size: Int): IntProgression =
+        if (to >= from) from..to step size else from downTo to step size
+}
+```
+
+[Drag gestures](Input-and-Picking.md#drag-gestures) shows the matching bindings. The Build tool of the developer tools offers rectangles and paths as well, but it is meant for development and cannot be reused by a game.
 
 ## Direct tile paths
 
