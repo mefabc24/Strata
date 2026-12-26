@@ -707,13 +707,12 @@ class IsoWorldRenderer(
         )
         if (!drawn) return
 
-        if (preview != null) {
-            batch.color = if (preview.valid) {
-                preview.style.validColor
-            } else {
-                preview.style.invalidColor
-            }
+        val color = when {
+            preview == null -> placed.renderTint
+            preview.valid -> preview.style.validColor
+            else -> preview.style.invalidColor
         }
+        if (color != null) batch.color = color
 
         objectRenderer.render(
             batch = batch,
@@ -721,16 +720,14 @@ class IsoWorldRenderer(
             visual = visual
         )
 
+        if (color != null) batch.setColor(1f, 1f, 1f, 1f)
+
         if (recordStats) {
             if (preview == null) {
                 stats.objectsDrawn++
             } else {
                 stats.previewsDrawn++
             }
-        }
-
-        if (preview != null) {
-            batch.setColor(1f, 1f, 1f, 1f)
         }
     }
 
