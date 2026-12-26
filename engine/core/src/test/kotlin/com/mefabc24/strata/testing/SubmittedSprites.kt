@@ -1,6 +1,7 @@
 package com.mefabc24.strata.testing
 
 import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.math.Rectangle
 import java.nio.ByteBuffer
@@ -30,8 +31,28 @@ data class SubmittedSprite(
  * The sprites are read from the vertices sent to the installed headless GL, so
  * the result shows what is really drawn instead of what diagnostics report.
  */
-fun recordSprites(draw: () -> Unit): List<SubmittedSprite> {
-    val sprites = mutableListOf<SubmittedSprite>()
+fun recordSprites(draw: () -> Unit): List<SubmittedSprite> =
+    recordSpriteVertices(draw) { vertices, first ->
+        val opposite = first + FLOATS_PER_VERTEX * 2
+        SubmittedSprite(
+            left = vertices[first],
+            bottom = vertices[first + 1],
+            right = vertices[opposite],
+            top = vertices[opposite + 1]
+        )
+    }
+
+/** Returns the color of every submitted sprite like [recordSprites]. */
+fun recordSpriteColors(draw: () -> Unit): List<Color> =
+    recordSpriteVertices(draw) { vertices, first ->
+        Color().also { Color.abgr8888ToColor(it, vertices[first + COLOR_OFFSET]) }
+    }
+
+private fun <T> recordSpriteVertices(
+    draw: () -> Unit,
+    read: (vertices: FloatArray, first: Int) -> T
+): List<T> {
+    val sprites = mutableListOf<T>()
     val original = Gdx.gl20
     var vertices = FloatArray(0)
 
@@ -48,14 +69,7 @@ fun recordSprites(draw: () -> Unit): List<SubmittedSprite> {
             "glDrawElements" -> {
                 val count = (arguments!![1] as Int) / INDICES_PER_SPRITE
                 for (sprite in 0 until count) {
-                    val first = sprite * FLOATS_PER_VERTEX * 4
-                    val opposite = first + FLOATS_PER_VERTEX * 2
-                    sprites += SubmittedSprite(
-                        left = vertices[first],
-                        bottom = vertices[first + 1],
-                        right = vertices[opposite],
-                        top = vertices[opposite + 1]
-                    )
+                    sprites += read(vertices, sprite * FLOATS_PER_VERTEX * 4)
                 }
             }
         }
@@ -77,3 +91,4 @@ private const val INDICES_PER_SPRITE = 6
 
 /** Position, packed color and texture coordinates of `SpriteBatch`. */
 private const val FLOATS_PER_VERTEX = 5
+private const val COLOR_OFFSET = 2
