@@ -2,6 +2,7 @@ package com.mefabc24.strata.screen
 
 import com.badlogic.gdx.InputProcessor
 import com.badlogic.gdx.scenes.scene2d.ui.Skin
+import com.mefabc24.strata.input.PointerBlocker
 import com.mefabc24.strata.input.StrataInput
 import com.mefabc24.strata.ui.StrataUi
 import com.mefabc24.strata.ui.StrataUiNavigation
@@ -438,7 +439,7 @@ class ScreenManager internal constructor(
     }
 }
 
-private object BlockingInputProcessor : InputProcessor {
+private object BlockingInputProcessor : PointerBlocker {
     override fun keyDown(keycode: Int) = true
     override fun keyUp(keycode: Int) = true
     override fun keyTyped(character: Char) = true

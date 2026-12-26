@@ -398,6 +398,7 @@ internal class DebugRuntime(
 
         if (
             view.pickingAvailable &&
+            !view.pointerOverUi() &&
             (pickingEnabled || settings.needsHoveredVisualizationTarget())
         ) {
             val screenX = Gdx.input.x.toFloat()
@@ -412,13 +413,15 @@ internal class DebugRuntime(
                 null
             }
             settings.worldState.picking = picking.takeIf { pickingEnabled }
-            settings.worldState.pickingSelection.refresh(
-                view::refreshPickedTarget
-            )
         } else {
             settings.worldState.cursorWorld = null
             settings.worldState.picking = null
             settings.worldState.hoveredTarget = null
+        }
+        if (view.pickingAvailable && pickingEnabled) {
+            settings.worldState.pickingSelection.refresh(
+                view::refreshPickedTarget
+            )
         }
         panel.update(delta)
         ui.update(delta)

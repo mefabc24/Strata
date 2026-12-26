@@ -137,6 +137,12 @@ class IsoWorldView(
         geometry = renderingConfig.tileGeometry
     )
 
+    /**
+     * World tile under the pointer, updated once per [update].
+     *
+     * Null outside the world, while the window is minimized, and while the
+     * pointer is over blocking UI of the owning scene.
+     */
     var hoveredTile: TilePosition? = null
         private set
 
@@ -149,6 +155,13 @@ class IsoWorldView(
     internal val pickingAvailable: Boolean
         get() = viewportValid &&
             Gdx.graphics.width > 0 && Gdx.graphics.height > 0
+
+    /** Reports whether UI of the owning scene covers the pointer. */
+    internal var pointerOverUi: () -> Boolean = { false }
+        set(value) {
+            field = value
+            worldInputProcessor.pointerOverUi = value
+        }
 
     private var requestedWorldInputEnabled = true
 
@@ -404,7 +417,7 @@ class IsoWorldView(
         cameraController.update(realDelta)
 
         syncWorldInputAvailability()
-        if (pickingAvailable) {
+        if (pickingAvailable && !pointerOverUi()) {
             hoveredGridPosition = tilePicker.pickGrid(
                 Gdx.input.x.toFloat(),
                 Gdx.input.y.toFloat()

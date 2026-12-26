@@ -15,6 +15,7 @@ class StrataInput(
     private val uiProcessors = mutableListOf<InputProcessor>()
     private var debugWorldProcessor: InputProcessor? = null
     private var worldProcessor: InputProcessor? = null
+    private val uiRouter = UiPointerRouter()
 
     internal val processor: InputProcessor
         field = InputMultiplexer()
@@ -134,11 +135,22 @@ class StrataInput(
         rebuild()
     }
 
+    /**
+     * Whether UI currently keeps the pointer from the world.
+     *
+     * This is the case over blocking panels and interactive controls, below a
+     * blocking screen overlay, and while the UI owns a pressed button.
+     */
+    internal fun isPointerOverUi(): Boolean = uiRouter.ownsPointer()
+
     private fun rebuild() {
+        uiRouter.clear()
+        debugUiProcessors.forEach(uiRouter::addProcessor)
+        screenUiProcessors.forEach(uiRouter::addProcessor)
+        uiProcessors.forEach(uiRouter::addProcessor)
+
         processor.clear()
-        debugUiProcessors.forEach(processor::addProcessor)
-        screenUiProcessors.forEach(processor::addProcessor)
-        uiProcessors.forEach(processor::addProcessor)
+        processor.addProcessor(uiRouter)
         debugWorldProcessor?.let(processor::addProcessor)
         worldProcessor?.let(processor::addProcessor)
     }
