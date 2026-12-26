@@ -464,7 +464,7 @@ class IsoWorldRenderer(
         entity: WorldEntity,
         visual: ResolvedEntityVisual?,
         recordStats: Boolean = true,
-        renderIndex: Int? = null,
+        renderIndex: Int = 0,
         debugItems: MutableList<RenderItemDebugSnapshot>? = null,
         actualOrder: ActualRenderOrderRecorder? = null,
         sort: RenderSortDebugSnapshot? = null
@@ -472,16 +472,14 @@ class IsoWorldRenderer(
         if (recordStats) stats.entitiesChecked++
 
         if (visual == null) {
-            if (renderIndex != null) {
-                debugItems?.add(
-                    RenderItemDebugSnapshot(
-                        index = renderIndex,
-                        entity = entity,
-                        drawn = false,
-                        sort = sort
-                    )
+            debugItems?.add(
+                RenderItemDebugSnapshot(
+                    index = renderIndex,
+                    entity = entity,
+                    drawn = false,
+                    sort = sort
                 )
-            }
+            )
             return
         }
 
@@ -495,18 +493,16 @@ class IsoWorldRenderer(
         val drawn = entityBounds.overlaps(visibleArea)
         val actualIndex = if (drawn) actualOrder?.recordItem() else null
 
-        if (renderIndex != null) {
-            debugItems?.add(
-                RenderItemDebugSnapshot(
-                    index = renderIndex,
-                    actualIndex = actualIndex,
-                    entity = entity,
-                    bounds = Rectangle(entityBounds),
-                    drawn = drawn,
-                    sort = sort
-                )
+        debugItems?.add(
+            RenderItemDebugSnapshot(
+                index = renderIndex,
+                actualIndex = actualIndex,
+                entity = entity,
+                bounds = Rectangle(entityBounds),
+                drawn = drawn,
+                sort = sort
             )
-        }
+        )
 
         if (!drawn) return
 
@@ -659,7 +655,7 @@ class IsoWorldRenderer(
         visual: ResolvedObjectVisual?,
         preview: PlacementPreview?,
         recordStats: Boolean = true,
-        renderIndex: Int? = null,
+        renderIndex: Int = 0,
         debugItems: MutableList<RenderItemDebugSnapshot>? = null,
         actualOrder: ActualRenderOrderRecorder? = null,
         sort: RenderSortDebugSnapshot? = null
@@ -669,16 +665,14 @@ class IsoWorldRenderer(
         }
 
         if (visual == null) {
-            if (renderIndex != null) {
-                debugItems?.add(
-                    RenderItemDebugSnapshot(
-                        index = renderIndex,
-                        placedObject = placed,
-                        drawn = false,
-                        sort = sort
-                    )
+            debugItems?.add(
+                RenderItemDebugSnapshot(
+                    index = renderIndex,
+                    placedObject = placed,
+                    drawn = false,
+                    sort = sort
                 )
-            }
+            )
             return
         }
 
@@ -692,18 +686,16 @@ class IsoWorldRenderer(
 
         val drawn = objectBounds.overlaps(visibleArea)
         val actualIndex = if (drawn) actualOrder?.recordItem() else null
-        if (renderIndex != null) {
-            debugItems?.add(
-                RenderItemDebugSnapshot(
-                    index = renderIndex,
-                    actualIndex = actualIndex,
-                    placedObject = placed,
-                    bounds = Rectangle(objectBounds),
-                    drawn = drawn,
-                    sort = sort
-                )
+        debugItems?.add(
+            RenderItemDebugSnapshot(
+                index = renderIndex,
+                actualIndex = actualIndex,
+                placedObject = placed,
+                bounds = Rectangle(objectBounds),
+                drawn = drawn,
+                sort = sort
             )
-        }
+        )
         if (!drawn) return
 
         if (preview != null) {
