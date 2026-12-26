@@ -5,6 +5,7 @@ import com.badlogic.gdx.math.Rectangle
 import com.mefabc24.strata.iso.IsoProjection
 import com.mefabc24.strata.iso.TileGeometry
 import com.mefabc24.strata.world.Footprint
+import com.mefabc24.strata.world.FootprintOrigin
 import com.mefabc24.strata.world.Placeable
 import com.mefabc24.strata.world.PlacedObject
 import com.mefabc24.strata.world.TileOffset
@@ -80,6 +81,38 @@ class IsoObjectBoundsTest {
         assertEquals(112f, bounds.height)
         assertEquals(-48f, bounds.x)
         assertEquals(-56f, bounds.y)
+    }
+
+    @Test
+    fun `placement origin does not change the bounds of the same tiles`() {
+        val visual = ObjectVisual(texture = region(20, 30))
+
+        fun boundsOf(footprint: Footprint): Rectangle {
+            val origin = footprint.origin
+            val placed = PlacedObject(
+                placeable(footprint),
+                x = 5 + origin.x,
+                y = 7 + origin.y
+            )
+            return IsoObjectBounds.calculate(projection, placed, visual, Rectangle())
+        }
+
+        val rectangles = FootprintOrigin.entries.map { origin ->
+            boundsOf(Footprint.rectangle(3, 2, origin))
+        }
+        assertEquals(1, rectangles.toSet().size)
+
+        val offsets = arrayOf(TileOffset(-1, 0), TileOffset(0, 0), TileOffset(1, 1))
+        val irregular = offsets.map { origin ->
+            boundsOf(Footprint.custom(*offsets, origin = origin))
+        }
+        // Occupies the same bounding rectangle as the three by two footprint.
+        assertEquals(1, irregular.toSet().size)
+        assertEquals(rectangles.first().width, irregular.first().width)
+        assertEquals(
+            rectangles.first().x - projection.tileWidth / 2f,
+            irregular.first().x
+        )
     }
 
     private fun placeable(footprint: Footprint) = object : Placeable {
