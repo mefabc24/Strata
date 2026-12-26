@@ -68,7 +68,7 @@ Building requires JDK 21, which Gradle downloads if it is missing:
 ./gradlew :sandbox:run
 ```
 
-`check` additionally compiles the [render benchmark](engine/desktop/src/benchmark/README.md). The Sandbox needs image and sound files that are not part of the repository; see its [asset notes](sandbox/ASSETS.md) and [placement demo](sandbox/README.md).
+`check` additionally compiles the [render benchmark](engine/desktop/src/benchmark/README.md). The Sandbox runs with placeholder artwork that local files can replace; see its [asset notes](sandbox/ASSETS.md) and [placement demo](sandbox/README.md).
 
 [AGENTS.md](AGENTS.md) describes conventions and invariants for contributors and coding agents.
 

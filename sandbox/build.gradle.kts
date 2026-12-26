@@ -21,6 +21,15 @@ kotlin {
     jvmToolchain(21)
 }
 
+// Local artwork in src/main/resources takes precedence over the placeholders.
+sourceSets.main {
+    resources.srcDir("src/main/placeholder-assets")
+}
+
+tasks.processResources {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
 application {
     mainClass.set("com.mefabc24.sandbox.MainKt")
 }

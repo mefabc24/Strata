@@ -10,7 +10,7 @@ Run from the repository root. The build uses a JDK 21 toolchain and downloads on
 ./gradlew test                             # all unit tests
 ./gradlew check                            # tests, and compiles the render benchmark
 ./gradlew :engine:core:test --tests "*PlacementRejectionTest"
-./gradlew :sandbox:run                     # needs the local assets, see sandbox/ASSETS.md
+./gradlew :sandbox:run                     # placeholder art, see sandbox/ASSETS.md
 ./gradlew :engine:desktop:renderBenchmark  # see engine/desktop/src/benchmark/README.md
 ```
 
