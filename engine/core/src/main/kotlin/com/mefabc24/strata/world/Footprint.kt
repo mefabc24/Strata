@@ -26,6 +26,12 @@ class Footprint private constructor(
     val offsets: Set<TileOffset>,
     val origin: TileOffset,
 ) {
+    /** Outermost occupied tiles relative to the placement origin. */
+    internal val minX: Int = offsets.minOf(TileOffset::x) - origin.x
+    internal val maxX: Int = offsets.maxOf(TileOffset::x) - origin.x
+    internal val minY: Int = offsets.minOf(TileOffset::y) - origin.y
+    internal val maxY: Int = offsets.maxOf(TileOffset::y) - origin.y
+
     companion object {
 
         /**

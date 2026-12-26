@@ -290,17 +290,7 @@ class IsoWorldRenderer(
                         renderIndex = renderIndex,
                         debugItems = debugItems,
                         actualOrder = actualOrder,
-                        sort = item.sortVolume.let { volume ->
-                            RenderSortDebugSnapshot(
-                                minX = volume.minX,
-                                maxX = volume.maxX,
-                                minY = volume.minY,
-                                maxY = volume.maxY,
-                                projectedFrontX = volume.projectedFrontX(projection),
-                                projectedFrontY = volume.projectedFrontY(projection),
-                                renderPriority = item.renderPriority
-                            )
-                        }
+                        sort = debugItems?.let { sortSnapshot(item) }
                     )
                 }
 
@@ -324,17 +314,7 @@ class IsoWorldRenderer(
                         renderIndex = renderIndex,
                         debugItems = debugItems,
                         actualOrder = actualOrder,
-                        sort = item.sortVolume.let { volume ->
-                            RenderSortDebugSnapshot(
-                                minX = volume.minX,
-                                maxX = volume.maxX,
-                                minY = volume.minY,
-                                maxY = volume.maxY,
-                                projectedFrontX = volume.projectedFrontX(projection),
-                                projectedFrontY = volume.projectedFrontY(projection),
-                                renderPriority = item.renderPriority
-                            )
-                        }
+                        sort = debugItems?.let { sortSnapshot(item) }
                     )
                 }
             }
@@ -637,13 +617,13 @@ class IsoWorldRenderer(
             world.getTile(x, y)
                 ?.let { textureFor(it, animationTime) }
                 ?.let { texture ->
-                    renderTerrainSprite(
+                    val drawn = renderTerrainSprite(
                         x = x,
                         y = y,
                         texture = texture,
-                        overlay = false,
-                        onSubmitted = { actualOrder?.recordGround(x, y) }
+                        overlay = false
                     )
+                    if (drawn) actualOrder?.recordGround(x, y)
                 }
         }
 
@@ -655,15 +635,13 @@ class IsoWorldRenderer(
             world.getOverlayTile(layerId, x, y)
                 ?.let { textureFor(it, animationTime) }
                 ?.let { texture ->
-                    renderTerrainSprite(
+                    val drawn = renderTerrainSprite(
                         x = x,
                         y = y,
                         texture = texture,
-                        overlay = true,
-                        onSubmitted = actualOrder?.let { recorder ->
-                            { recorder.recordOverlay() }
-                        }
+                        overlay = true
                     )
+                    if (drawn) actualOrder?.recordOverlay()
                 }
         }
     }
@@ -825,8 +803,7 @@ class IsoWorldRenderer(
         x: Int,
         y: Int,
         texture: TextureRegion,
-        overlay: Boolean,
-        onSubmitted: (() -> Unit)? = null
+        overlay: Boolean
     ): Boolean {
         IsoTerrainBounds.calculate(
             projection = projection,
@@ -838,7 +815,6 @@ class IsoWorldRenderer(
 
         if (!tileBounds.overlaps(visibleArea)) return false
 
-        onSubmitted?.invoke()
         terrainRenderer.render(
             batch = batch,
             x = x,
@@ -861,17 +837,7 @@ class IsoWorldRenderer(
         index = renderIndex,
         placedObject = item.placedObject,
         drawn = false,
-        sort = item.sortVolume.let { volume ->
-            RenderSortDebugSnapshot(
-                minX = volume.minX,
-                maxX = volume.maxX,
-                minY = volume.minY,
-                maxY = volume.maxY,
-                projectedFrontX = volume.projectedFrontX(projection),
-                projectedFrontY = volume.projectedFrontY(projection),
-                renderPriority = item.renderPriority
-            )
-        }
+        sort = sortSnapshot(item)
     )
 
     private fun hiddenEntitySnapshot(
@@ -881,18 +847,23 @@ class IsoWorldRenderer(
         index = renderIndex,
         entity = item.worldEntity,
         drawn = false,
-        sort = item.sortVolume.let { volume ->
-            RenderSortDebugSnapshot(
-                minX = volume.minX,
-                maxX = volume.maxX,
-                minY = volume.minY,
-                maxY = volume.maxY,
-                projectedFrontX = volume.projectedFrontX(projection),
-                projectedFrontY = volume.projectedFrontY(projection),
-                renderPriority = item.renderPriority
-            )
-        }
+        sort = sortSnapshot(item)
     )
+
+    private fun sortSnapshot(
+        item: PrioritizedWorldRenderPrimitive
+    ): RenderSortDebugSnapshot {
+        val volume = item.sortVolume
+        return RenderSortDebugSnapshot(
+            minX = volume.minX,
+            maxX = volume.maxX,
+            minY = volume.minY,
+            maxY = volume.maxY,
+            projectedFrontX = volume.projectedFrontX(projection),
+            projectedFrontY = volume.projectedFrontY(projection),
+            renderPriority = item.renderPriority
+        )
+    }
 
     private fun elapsedMs(startNanos: Long): Double {
         return (System.nanoTime() - startNanos) / 1_000_000.0
