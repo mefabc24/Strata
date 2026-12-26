@@ -6,6 +6,7 @@ import com.mefabc24.strata.world.PlacedObject
 import com.mefabc24.strata.world.TilePosition
 import com.mefabc24.strata.world.World
 import com.mefabc24.strata.world.WorldEntity
+import kotlin.math.floor
 
 /** One operation in the complete world rendering sequence. */
 internal sealed interface WorldRenderItem
@@ -13,7 +14,20 @@ internal sealed interface WorldRenderItem
 /** A normal world visual ordered through the shared isometric depth model. */
 internal sealed interface WorldRenderPrimitive :
     WorldRenderItem,
-    IsoSortable
+    IsoSortable {
+    /**
+     * [groundRankOf] the front-most ground cell this visual stands on. It
+     * decides between visuals that have no definite relationship.
+     */
+    val groundRank: Long
+}
+
+/**
+ * Back-to-front rank of a ground cell: first by its depth row `x + y`, then by
+ * `y` within the row. Cells may lie outside the world.
+ */
+internal fun groundRankOf(x: Int, y: Int): Long =
+    ((x.toLong() + y) shl Int.SIZE_BITS) + y
 
 /** A world visual that belongs to a strict render-priority group. */
 internal sealed interface PrioritizedWorldRenderPrimitive :
@@ -35,6 +49,7 @@ internal data class TerrainCell(
 
     override val sortKind: Int = 0
     override val stableSortKey: String = ""
+    override val groundRank: Long = groundRankOf(x, y)
 }
 
 /** A placed object represented by its complete footprint and support level. */
@@ -54,9 +69,19 @@ internal data class WorldObjectPrimitive(
         maxY = occupiedTiles.maxOf(TilePosition::y) + 1
     )
 
+    override val groundRank: Long =
+        occupiedTiles.maxOf { (x, y) -> groundRankOf(x, y) }
+
+    /**
+     * Rank of the back corner of [sortVolume]. An object can only be behind
+     * visuals that reach further to the front than this corner.
+     */
+    val backRank: Long =
+        groundRankOf(sortVolume.minX.toInt(), sortVolume.minY.toInt())
+
     override val sortKind: Int = 2
-    override val stableSortKey: String =
-        placedObject.placeable::class.qualifiedName.orEmpty()
+    override val stableSortKey: String
+        get() = placedObject.placeable::class.qualifiedName.orEmpty()
 }
 
 /** A point-like entity at its continuous ground position. */
@@ -73,9 +98,14 @@ internal data class WorldEntityPrimitive(
         )
     }
 
+    override val groundRank: Long = groundRankOf(
+        x = floor(sortVolume.minX).toInt(),
+        y = floor(sortVolume.minY).toInt()
+    )
+
     override val sortKind: Int = 1
-    override val stableSortKey: String =
-        worldEntity.entity::class.qualifiedName.orEmpty()
+    override val stableSortKey: String
+        get() = worldEntity.entity::class.qualifiedName.orEmpty()
 }
 
 /** Placement previews intentionally remain outside normal depth ordering. */
@@ -88,10 +118,19 @@ internal data class PreviewRenderItem(
  */
 internal class StaticWorldRenderPlan(
     val orderedItems: List<WorldRenderPrimitive>,
-    val terrainIndexByCell: IntArray,
-    val objectIndices: IntArray,
     val objects: Set<PlacedObject>
-)
+) {
+    /** All ground cells back to front. */
+    val terrain: List<TerrainCell> =
+        orderedItems.filterIsInstance<TerrainCell>()
+
+    /** Objects back to front, separated by ascending render priority. */
+    val objectGroups: List<OrderedObjectGroup> = orderedItems
+        .filterIsInstance<WorldObjectPrimitive>()
+        .groupBy(WorldObjectPrimitive::renderPriority)
+        .toSortedMap()
+        .map { (priority, objects) -> OrderedObjectGroup(priority, objects) }
+}
 
 /** Builds a grid-aware, deterministic world rendering sequence. */
 internal object WorldRenderPlan {
@@ -191,8 +230,7 @@ internal object WorldRenderPlan {
 
         val orderedItems = orderPriorityGroups(spatiallyOrderedItems)
 
-        return buildStaticPlan(
-            world = world,
+        return StaticWorldRenderPlan(
             orderedItems = orderedItems,
             objects = world.getObjects().toSet()
         )
@@ -314,8 +352,7 @@ internal object WorldRenderPlan {
          * out. No spatial relationships need to be recalculated.
          */
         if (addedObjects.isEmpty()) {
-            return buildStaticPlan(
-                world = world,
+            return StaticWorldRenderPlan(
                 orderedItems = baseItems,
                 objects = currentObjects.toSet()
             )
@@ -564,8 +601,7 @@ internal object WorldRenderPlan {
 
         val orderedItems = orderPriorityGroups(order.resolve())
 
-        return buildStaticPlan(
-            world = world,
+        return StaticWorldRenderPlan(
             orderedItems = orderedItems,
             objects = currentObjects.toSet()
         )
@@ -574,8 +610,8 @@ internal object WorldRenderPlan {
     /**
      * Adds the current movable entities to a prepared static world plan.
      *
-     * Only entity-to-object and entity-to-entity spatial relationships are
-     * recalculated.
+     * The static order is reused as it is; only the entities are compared with
+     * the objects around them.
      */
     fun withEntities(
         staticPlan: StaticWorldRenderPlan,
@@ -584,123 +620,72 @@ internal object WorldRenderPlan {
         metrics: IsoRenderOrderMetrics? = null,
         entityPriorityFor: (WorldEntity) -> Int = { 0 }
     ): List<WorldRenderPrimitive> {
-        val entities = world.getEntities().toList()
+        metrics?.relationChecks = 0
 
-        if (entities.isEmpty()) {
-            metrics?.relationChecks = 0
+        if (world.getEntities().isEmpty()) {
             return staticPlan.orderedItems
         }
 
-        val staticItems = staticPlan.orderedItems
-
-        val items = ArrayList<WorldRenderPrimitive>(
-            staticItems.size + entities.size
-        )
-
-        items.addAll(staticItems)
-
-        val dependencies = ArrayList<IsoRenderDependency>(
-            staticItems.size + entities.size
-        )
-
-        /*
-         * The static world has already been fully ordered.
-         *
-         * Preserve that order with a linear chain instead of rebuilding the
-         * original object dependency graph every frame.
-         */
-        for (index in 0 until staticItems.lastIndex) {
-            dependencies += IsoRenderDependency(
-                before = index,
-                after = index + 1
-            )
-        }
-
-        val dynamicCandidates =
-            mutableListOf<IsoRenderCandidate>()
-
-        val entityIndices =
-            mutableListOf<Int>()
-
-        for (entity in entities) {
-            val entityIndex = items.size
-
-            val entityPrimitive = WorldEntityPrimitive(
-                worldEntity = entity,
-                renderPriority = entityPriorityFor(entity)
-            )
-
-            items += entityPrimitive
-
-            /*
-             * Only movable entities need fresh spatial comparisons.
-             * Static objects are already ordered relative to each other.
-             */
-            for (objectIndex in staticPlan.objectIndices) {
-                val objectPrimitive =
-                    staticItems[objectIndex] as WorldObjectPrimitive
-
-                if (
-                    objectPrimitive.renderPriority !=
-                    entityPrimitive.renderPriority
-                ) {
-                    continue
-                }
-
-                dynamicCandidates += IsoRenderCandidate(
-                    first = objectIndex,
-                    second = entityIndex
-                )
-            }
-
-            for (otherEntityIndex in entityIndices) {
-                val otherEntity =
-                    items[otherEntityIndex] as WorldEntityPrimitive
-
-                if (
-                    otherEntity.renderPriority !=
-                    entityPrimitive.renderPriority
-                ) {
-                    continue
-                }
-
-                dynamicCandidates += IsoRenderCandidate(
-                    first = otherEntityIndex,
-                    second = entityIndex
-                )
-            }
-
-            entityIndices += entityIndex
-
-            val tile = entity.currentTile
-
-            if (
-                tile.x in 0 until world.width &&
-                tile.y in 0 until world.height
-            ) {
-                val terrainIndex =
-                    staticPlan.terrainIndexByCell[
-                        tile.y * world.width + tile.x
-                    ]
-
-                if (terrainIndex >= 0) {
-                    dependencies += IsoRenderDependency(
-                        before = terrainIndex,
-                        after = entityIndex
-                    )
-                }
-            }
-        }
-
-        return orderPriorityGroups(
-            IsoRenderOrder.backToFront(
-                items = items,
+        return withTerrain(
+            terrain = staticPlan.terrain,
+            visuals = orderVisuals(
+                staticPlan = staticPlan,
+                world = world,
                 projection = projection,
-                relationCandidates = dynamicCandidates,
-                explicitDependencies = dependencies,
-                metrics = metrics
+                metrics = metrics,
+                entityPriorityFor = entityPriorityFor
             )
         )
+    }
+
+    /** Returns all objects and entities back to front, without terrain. */
+    private fun orderVisuals(
+        staticPlan: StaticWorldRenderPlan,
+        world: World,
+        projection: IsoProjection,
+        metrics: IsoRenderOrderMetrics?,
+        entityPriorityFor: (WorldEntity) -> Int
+    ): List<PrioritizedWorldRenderPrimitive> {
+        val entities = EntityInsertion(
+            groups = staticPlan.objectGroups,
+            depthOrder = IsoRenderOrder.comparator(projection),
+            metrics = metrics
+        )
+        for (entity in world.getEntities()) {
+            entities.add(
+                WorldEntityPrimitive(
+                    worldEntity = entity,
+                    renderPriority = entityPriorityFor(entity)
+                )
+            )
+        }
+        return entities.resolve()
+    }
+
+    /**
+     * Lists every ground cell directly before the first visual that stands on
+     * it or further to the front.
+     *
+     * Terrain is always drawn first and takes no part in the ordering. Its
+     * position in the calculated plan is diagnostic information.
+     */
+    private fun withTerrain(
+        terrain: List<TerrainCell>,
+        visuals: List<PrioritizedWorldRenderPrimitive>
+    ): List<WorldRenderPrimitive> {
+        val items = ArrayList<WorldRenderPrimitive>(terrain.size + visuals.size)
+        var next = 0
+
+        for (cell in terrain) {
+            while (next < visuals.size && visuals[next].groundRank < cell.groundRank) {
+                items += visuals[next++]
+            }
+            items += cell
+        }
+        while (next < visuals.size) {
+            items += visuals[next++]
+        }
+        return items
     }
 
     /**
@@ -781,44 +766,6 @@ internal object WorldRenderPlan {
                 item
             }
         }
-    }
-
-    private fun buildStaticPlan(
-        world: World,
-        orderedItems: List<WorldRenderPrimitive>,
-        objects: Set<PlacedObject>
-    ): StaticWorldRenderPlan {
-        val terrainIndexByCell =
-            IntArray(world.width * world.height) { -1 }
-
-        val objectIndices = mutableListOf<Int>()
-
-        for ((index, item) in orderedItems.withIndex()) {
-            when (item) {
-                is TerrainCell -> {
-                    terrainIndexByCell[
-                        item.y * world.width + item.x
-                    ] = index
-                }
-
-                is WorldObjectPrimitive -> {
-                    objectIndices += index
-                }
-
-                is WorldEntityPrimitive -> {
-                    error(
-                        "Static world render plans must not contain entities."
-                    )
-                }
-            }
-        }
-
-        return StaticWorldRenderPlan(
-            orderedItems = orderedItems,
-            terrainIndexByCell = terrainIndexByCell,
-            objectIndices = objectIndices.toIntArray(),
-            objects = objects
-        )
     }
 
     /** Appends placement previews after every normal world primitive. */

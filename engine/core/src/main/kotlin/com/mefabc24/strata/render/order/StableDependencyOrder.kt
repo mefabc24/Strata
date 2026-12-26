@@ -5,7 +5,7 @@ import java.util.PriorityQueue
 /** Resolves definite dependencies with a deterministic fallback for cycles. */
 internal class StableDependencyOrder<T>(
     private val items: List<T>,
-    comparator: Comparator<T>
+    comparator: Comparator<in T>
 ) {
     private val edges = List(items.size) { mutableSetOf<Int>() }
 

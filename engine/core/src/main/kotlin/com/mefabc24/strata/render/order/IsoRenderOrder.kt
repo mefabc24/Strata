@@ -105,16 +105,20 @@ internal object IsoRenderOrder {
         return dependencies.resolve()
     }
 
-    internal fun <T : IsoSortable> comparator(
+    /** Depth order of visuals without a definite spatial relationship. */
+    internal fun comparator(
         projection: IsoProjection
-    ): Comparator<T> {
-        return compareByDescending<T> {
-            it.sortVolume.projectedFrontY(projection)
-        }.thenBy { it.sortVolume.minY }
-            .thenBy { it.sortVolume.minX }
-            .thenBy { it.sortVolume.maxY }
-            .thenBy { it.sortVolume.maxX }
-            .thenBy { it.sortKind }
-            .thenBy { it.stableSortKey }
+    ): Comparator<IsoSortable> = Comparator { first, second ->
+        val a = first.sortVolume
+        val b = second.sortVolume
+        var result = b.projectedFrontY(projection)
+            .compareTo(a.projectedFrontY(projection))
+        if (result == 0) result = a.minY.compareTo(b.minY)
+        if (result == 0) result = a.minX.compareTo(b.minX)
+        if (result == 0) result = a.maxY.compareTo(b.maxY)
+        if (result == 0) result = a.maxX.compareTo(b.maxX)
+        if (result == 0) result = first.sortKind.compareTo(second.sortKind)
+        if (result == 0) result = first.stableSortKey.compareTo(second.stableSortKey)
+        result
     }
 }
