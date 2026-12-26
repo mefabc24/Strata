@@ -1,6 +1,5 @@
 package com.mefabc24.strata.iso
 
-import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.math.Vector2
 import com.mefabc24.strata.render.RenderingSettings
 import com.mefabc24.strata.testing.RandomVisuals
@@ -139,7 +138,7 @@ class IsoWorldViewPickingOrderTest {
                     bounds.y + random.nextFloat() * bounds.height
                 )
             )
-            return screen.x to Gdx.graphics.height - screen.y
+            return screen.x to screen.y
         }
 
         fun pick(): Pick {
