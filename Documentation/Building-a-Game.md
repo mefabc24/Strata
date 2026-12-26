@@ -213,7 +213,7 @@ class BuildTool(
 }
 ```
 
-`currentDiagnostic` describes the hovered tile. After a refused `placeAt`, `placement.lastPlacementDiagnostics` holds the reason. See [Placement](Placement.md) for dragged rectangles and paths.
+`currentDiagnostic` describes the hovered tile. After a refused `placeAt`, `placement.lastPlacementDiagnostics` holds the reason. See [Placement](Placement.md) for dragged rectangles and paths, and for [limiting the cost](Placement.md#limit-the-cost-of-a-batch) of several objects at once.
 
 ## Selecting objects
 

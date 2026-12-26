@@ -137,7 +137,13 @@ class PlacementSettings {
      *
      * The reason is reported by every [PlacementDiagnostic] of the controller.
      * Previews are validated on every update, so [resolve] should be cheap and
-     * must not have side effects.
+     * must not change the game.
+     *
+     * [resolve] is the last check of a position, so null always means that the
+     * position is accepted. A preview or placement of several positions asks
+     * once for each distinct position that passed the other checks, in order
+     * and before the call returns. Rules can rely on this to limit a whole
+     * batch, for example to an available budget.
      */
     fun rejectionFor(resolve: PlacementRejectionResolver) {
         rejectionResolver = resolve

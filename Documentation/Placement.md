@@ -33,7 +33,16 @@ placement {
 
 The block is optional. It snapshots `PlacementSettings`; a controller is created for each registered world. Object preview settings configure the placement controller and the Debug Move tool. Entity preview settings configure Debug Spawn and Move previews. Both preview types default to enabled with green valid and red invalid tints. The custom validator supplements geometric `World.canPlace` rules.
 
-The rules apply to all registered worlds and do not receive the world as an argument. In a game with several worlds, use `strata.world` inside the rule, which is the world whose controller is running.
+The rules apply to all registered worlds and do not receive the world as an argument. In a game with several worlds, use `strata.world` inside the rule. It is the displayed world, to which `strata.placement` and all interactive previews belong.
+
+For a world that is not displayed, such as one that an AI player builds in, create a controller whose rules are bound to that world:
+
+```kotlin
+val placement = PlacementController(
+    world = otherWorld,
+    rejectionFor = BuildRules(otherWorld, economy)::rejectionFor
+)
+```
 
 [Building a Game](Building-a-Game.md) contains a complete construction tool with rules, costs, and messages.
 
@@ -79,7 +88,7 @@ when {
 | 4 | `validator` | `EXTERNAL_VALIDATOR_REJECTED` | `null` |
 | 5 | `rejectionFor` | `EXTERNAL_VALIDATOR_REJECTED` | From the returned `PlacementRejection` |
 
-Game rules therefore only see positions that are free and inside the world. Previews are validated every frame, so keep both cheap and free of side effects.
+Game rules therefore only see positions that are free and inside the world. Previews are validated every frame, so keep both cheap and do not change the game in them.
 
 ### Show a message to the player
 
@@ -166,16 +175,55 @@ placement.clearPreviewPositions()
 
 Batch placement also ignores duplicate origins, proceeds in order, and is non-transactional: successful earlier placements remain if later positions fail. It calls the factory once per origin.
 
-The rules run again for each origin, after the earlier objects of the batch were placed. If a rule depends on something that changes with every object, such as money, the game has to account for it. `rejectionFor` sees the state before the caller pays for the batch, so a batch can cost more than is available. Either limit the origins before calling `placeAt`, or place one by one and pay in between:
+### Limit the cost of a batch
+
+The rules run for each origin separately, after the earlier objects of the batch were placed or reserved. A rule that only compares the price of one object with the available gold therefore accepts a batch that is too expensive as a whole. Strata has no notion of costs, but the order of the checks is guaranteed, so a game can count what it has accepted so far:
+
+- `rejectionFor` is the last check. If it returns `null`, the origin is accepted.
+- It is asked once for each distinct origin that passed the other checks, in order.
+- All calls happen before `previewAt` or `placeAt` returns.
 
 ```kotlin
-for (origin in origins) {
-    val placed = placement.placeAt(origin) ?: continue
-    economy.spend(economy.costOf(placed.placeable))
+class BuildBudget(private val economy: Economy) {
+    /** Costs accepted in the running batch, or null outside of a batch. */
+    private var reserved: Int? = null
+
+    /** Checks all positions of [action] against the same gold. */
+    fun <T> forBatch(action: () -> T): T {
+        reserved = 0
+        return try {
+            action()
+        } finally {
+            reserved = null
+        }
+    }
+
+    /** Must be the last rule, because an accepted object is counted. */
+    fun rejectionFor(placeable: Placeable): PlacementRejection? {
+        val cost = economy.costOf(placeable)
+        val alreadyReserved = reserved ?: 0
+        val missing = alreadyReserved + cost - economy.gold
+        if (missing > 0) {
+            return PlacementRejection(BuildRule.TOO_EXPENSIVE, detail = "$missing")
+        }
+        if (reserved != null) reserved = alreadyReserved + cost
+        return null
+    }
 }
 ```
 
-With this loop, `lastPlacementDiagnostics` describes only the last origin. Previews of a batch do not include such costs either.
+Wrap the preview and the placement in the same way. Both then stop at the same origin, the preview shows the unaffordable rest as invalid, and the diagnostics report the reason:
+
+```kotlin
+budget.forBatch { placement.previewAt(origins) }
+
+val placed = budget.forBatch { placement.placeAt(origins) }
+economy.spend(placed.sumOf { economy.costOf(it.placeable) })
+```
+
+For paths, wrap `begin`, `update`, `addWaypoint`, and `finish()`. Pass a last endpoint to `update` in a batch of its own: `finish(end)` validates the preview and the placement in one call and would count twice.
+
+### Drag a rectangle
 
 A game-side drag controller chooses a rectangle, calculates footprint-aligned origins, calls `previewAt` during the drag, calls `placeAt` on release, and always leaves explicit mode:
 
