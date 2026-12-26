@@ -4,7 +4,10 @@ package com.mefabc24.strata
  * Base class for games using a single Strata runtime.
  *
  * The game owns its configured [Strata] facade while this base class
- * coordinates the engine lifecycle around it.
+ * coordinates the engine lifecycle around it. Games override [onReady],
+ * [updateRealTime], [updateGame], [resizeGame] and [disposeGame]. The public
+ * functions are called by the application backend and should not be called by
+ * the game.
  */
 abstract class StrataGame {
 
@@ -25,6 +28,10 @@ abstract class StrataGame {
 
     /**
      * Called once after the Strata runtime has been created.
+     *
+     * Registered content is loaded at this point. Register and activate
+     * worlds and screens here before using [Strata.world], [Strata.view] or
+     * [Strata.placement].
      */
     protected open fun onReady() = Unit
 
@@ -56,9 +63,14 @@ abstract class StrataGame {
 
     /**
      * Called after the Strata runtime has been disposed.
+     *
+     * Release only resources created by the game. Registered content, UI and
+     * audio belong to Strata and are no longer usable here. This is also
+     * called if [onReady] fails.
      */
     protected open fun disposeGame() = Unit
 
+    /** Creates the runtime and calls [onReady]. Called by the backend. */
     fun create() {
         check(!active) {
             "The game has already been created."
@@ -87,16 +99,19 @@ abstract class StrataGame {
         }
     }
 
+    /** Advances one frame of [delta] real seconds. Called by the backend. */
     fun update(delta: Float) {
         val simulationDelta = strata.update(delta)
         updateRealTime(delta)
         updateGame(simulationDelta)
     }
 
+    /** Renders the active world and UI. Called by the backend. */
     fun render() {
         strata.render()
     }
 
+    /** Applies a new window size. Called by the backend. */
     fun resize(
         width: Int,
         height: Int
@@ -114,6 +129,7 @@ abstract class StrataGame {
         )
     }
 
+    /** Disposes the runtime and calls [disposeGame]. Called by the backend. */
     fun dispose() {
         if (!active) return
 

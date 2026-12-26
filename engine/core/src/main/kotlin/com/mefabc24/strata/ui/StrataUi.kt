@@ -241,6 +241,7 @@ class StrataUi internal constructor(
         configure: StrataGrid.() -> Unit
     ): StrataGrid = root.grid(columns, alignment, spacing, padding, configure)
 
+    /** Adds equal-width items that reflow with the available width. */
     fun responsiveGrid(
         minimumItemWidth: Float = 120f,
         itemHeight: Float = 38f,
@@ -251,12 +252,21 @@ class StrataUi internal constructor(
         minimumItemWidth, itemHeight, spacing, maximumColumns, configure
     )
 
+    /**
+     * Adds a vertically scrolling column. Limit its height, usually through its
+     * cell.
+     */
     fun scrollColumn(
         spacing: Float = theme.spacing,
         padding: StrataInsets = StrataInsets.NONE,
         configure: StrataColumn.() -> Unit
     ): StrataScrollPane = root.scrollColumn(spacing, padding, configure)
 
+    /**
+     * Adds a labelled value with decrement and increment buttons.
+     *
+     * [onChanged] runs for every change except [StrataNumericStepper.sync].
+     */
     fun numericStepper(
         label: String,
         value: Float,
@@ -319,6 +329,12 @@ class StrataUi internal constructor(
         configure = configure
     )
 
+    /**
+     * Creates hidden floating content of a fixed size above this UI.
+     *
+     * The content never receives input. Show it with [StrataPopover.showRightOf],
+     * for example from [onHover].
+     */
     fun popover(
         width: Float,
         height: Float,

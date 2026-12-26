@@ -31,11 +31,17 @@ class EntitySpriteSettings {
      */
     var renderPriority: Int = 0
 
+    /** Horizontal offset from the ground anchor in world units. */
     var offsetX: Float = 0f
+    /** Vertical offset from the ground anchor in world units, upwards. */
     var offsetY: Float = 0f
+    /** Width in world units before [scale], or null for the width of the image in pixels. */
     var width: Float? = null
+    /** Height in world units before [scale], or null to keep the aspect ratio. */
     var height: Float? = null
+    /** Factor applied to the resulting width and height. */
     var scale: Float = 1f
+    /** Direction shown where no runtime entity exists, such as in spawn previews. */
     var representativeDirection: EntityDirection? = null
 
     internal fun validate() {

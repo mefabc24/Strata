@@ -12,6 +12,11 @@ import com.badlogic.gdx.utils.Disposable
 
 /**
  * Loads and owns game assets.
+ *
+ * Registrations queue their assets automatically. Queue additional ones, such
+ * as music, inside the scene block, because loading ends with scene creation.
+ * Paths are classpath paths. Returned assets are disposed with the scene and must
+ * not be disposed by the game.
  */
 class StrataAssets : Disposable {
 

@@ -17,6 +17,7 @@ class Lighting {
         const val MAX_POINT_LIGHTS = 16
     }
 
+    /** Whether lighting affects the world. UI is never lit. */
     var enabled: Boolean = false
 
     var ambientIntensity: Float = 1f
@@ -29,6 +30,7 @@ class Lighting {
 
     private var storedAmbientColor = Color.WHITE.cpy()
 
+    /** Color of the ambient light. Copied when assigned and read. */
     var ambientColor: Color
         get() = storedAmbientColor.cpy()
         set(value) {

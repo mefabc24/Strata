@@ -7,6 +7,13 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
 
+/**
+ * Converts between logical tile coordinates and the isometric world plane.
+ *
+ * The world plane has X to the right and Y up. Tile (0, 0) has its back corner at
+ * the origin, and larger tile coordinates lie further down. The projection knows
+ * neither camera nor window; use [IsoWorldView] to convert screen positions.
+ */
 class IsoProjection(
     geometry: TileGeometry = TileGeometry()
 ) {
@@ -81,6 +88,11 @@ class IsoProjection(
         return tileToWorld(x, y).add(0f, -tileHeight)
     }
 
+    /**
+     * Returns the tile containing a world-plane position.
+     *
+     * The result is not limited to a world and can be negative.
+     */
     fun worldToTile(
         worldX: Float,
         worldY: Float
@@ -119,6 +131,11 @@ class IsoProjection(
         return normalizedDistance <= 1f + TOP_FACE_EPSILON
     }
 
+    /**
+     * Returns the world-plane rectangle covered by a world of the given size.
+     *
+     * [maxSpriteHeight] includes terrain sprites that rise above their tile.
+     */
     fun worldBounds(
         width: Int,
         height: Int,

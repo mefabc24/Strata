@@ -53,7 +53,14 @@ class DesktopSettings {
     }
 }
 
+/** Starts Strata games in an LWJGL3 desktop window. */
 object DesktopLauncher {
+    /**
+     * Opens the window and runs [game]. Returns after the window was closed.
+     *
+     * Create a libGDX application with `StrataEngine(game)` directly for backend
+     * options that [DesktopSettings] does not contain.
+     */
     fun launch(
         game: StrataGame,
         configure: DesktopSettings.() -> Unit = {}

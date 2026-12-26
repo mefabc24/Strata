@@ -6,6 +6,9 @@ import com.badlogic.gdx.InputProcessor
 
 /**
  * Routes debug UI, game UI, debug tools, and game-world input in that order.
+ *
+ * Games normally use only [addUiProcessor] and [removeUiProcessor]. The other
+ * functions connect the layers owned by the engine.
  */
 class StrataInput(
     worldProcessor: InputProcessor? = null
@@ -27,7 +30,11 @@ class StrataInput(
     }
 
     /**
-     * Adds a UI processor with priority over world input.
+     * Adds a game-owned processor with priority over world input.
+     *
+     * It runs after the UI of visible screens and receives only events that
+     * they did not consume. A processor other than a Scene2D stage suppresses
+     * hovering only while it handles a press.
      *
      * The same processor cannot be registered more than once.
      */

@@ -8,6 +8,17 @@ enum class WorldPlacementFailure {
     OCCUPIED_TILE
 }
 
+/**
+ * Finite grid of ground tiles with overlays, placed objects and entities.
+ *
+ * The game creates and owns a world. It exists independently of rendering, so it
+ * can be used in tests without a graphics context. Coordinates start at zero;
+ * [width] and [height] are exclusive limits.
+ *
+ * A world enforces bounds and occupancy only. Terrain, construction and movement
+ * rules belong to the game. It is not thread-safe, and its collections are live
+ * views that must not be modified while they are iterated.
+ */
 @Suppress("unused")
 class World(
     val width: Int,
@@ -149,7 +160,12 @@ class World(
         return null
     }
 
-    /** Validates relocation while ignoring the object's current footprint. */
+    /**
+     * Returns the reason [placedObject] cannot move to [position], or null.
+     *
+     * Its current footprint is ignored, so both areas may overlap. An object
+     * that is not in this world reports [WorldPlacementFailure.OCCUPIED_TILE].
+     */
     fun relocationFailure(
         placedObject: PlacedObject,
         position: TilePosition
@@ -168,7 +184,13 @@ class World(
         return null
     }
 
-    /** Atomically relocates an existing placed object. */
+    /**
+     * Moves an existing object to a new placement origin.
+     *
+     * The object keeps its identity, game data and tint. Returns false without
+     * changing anything if [relocationFailure] reports a reason. Game-defined
+     * placement rules are not applied.
+     */
     fun relocate(
         placedObject: PlacedObject,
         position: TilePosition
@@ -220,6 +242,7 @@ class World(
         return occupiedTiles[position]
     }
 
+    /** Returns the ground tile, or null outside this world. */
     fun getTile(position: TilePosition): Tile? {
         return getTile(position.x, position.y)
     }
@@ -270,11 +293,16 @@ class World(
 
     /**
      * Returns a read-only live view of all placed objects.
+     *
+     * Iterate over a copy when objects are placed or removed meanwhile.
      */
     fun getObjects(): Set<PlacedObject> = objectView
 
     /**
      * Adds an independent entity instance without occupying a world tile.
+     *
+     * [position] is not checked against the world bounds. The returned runtime
+     * object holds the position and movement of [entity].
      */
     fun addEntity(
         entity: Entity,
@@ -381,6 +409,7 @@ class World(
         }
     }
 
+    /** Returns the ground tile, or null outside this world. */
     fun getTile(x: Int, y: Int): Tile? =
         tiles.getOrNull(y)?.getOrNull(x)
 

@@ -26,9 +26,11 @@ class SimulationController {
 
     private var stepRequested: Boolean = false
 
+    /** Unscaled duration of the latest frame in seconds. */
     var lastRealDelta: Float = 0f
         private set
 
+    /** Simulation time of the latest frame in seconds; zero while paused. */
     var lastSimulationDelta: Float = 0f
         private set
 
@@ -53,7 +55,10 @@ class SimulationController {
     }
 
     /**
-     * Advances a paused simulation by one fixed simulation step.
+     * Advances a paused simulation by 1/60 second on the next frame.
+     *
+     * The step ignores [timeScale]. Several calls before the next frame count
+     * once, and the call has no effect while the simulation is running.
      */
     fun step() {
         if (!paused) return

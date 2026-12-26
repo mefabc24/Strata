@@ -82,7 +82,14 @@ enum class EntityPickingMode {
 }
 
 /**
- * Manages the camera and viewport for an isometric world.
+ * Manages the camera, projection, picking and rendering of one world.
+ *
+ * Strata creates a view for every registered world. Games use the active one
+ * through `strata.view`.
+ *
+ * Screen positions have their origin at the top left with Y down, like
+ * [com.badlogic.gdx.Input]. World positions have Y up. Hover and picking follow
+ * the current camera and the sprites of the current frame.
  */
 @Suppress("unused")
 class IsoWorldView(
@@ -131,6 +138,7 @@ class IsoWorldView(
             renderingConfig.tileGeometry.height
         }
 
+    /** Camera of this view. Move it through [cameraController] to respect bounds. */
     val camera = OrthographicCamera()
 
     private val projection = IsoProjection(
@@ -312,6 +320,7 @@ class IsoWorldView(
         bounds = zoomBounds
     )
 
+    /** Movement, zoom and live camera controls of this view. */
     val cameraController = CameraController(
         camera = camera,
         settings = cameraConfig,

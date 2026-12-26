@@ -25,6 +25,8 @@ import kotlin.reflect.KClass
 
 /**
  * Configures the visual appearance of an object type.
+ *
+ * The values are defaults for all visual states and never change the footprint.
  */
 class ObjectSpriteSettings {
     /**
@@ -33,11 +35,19 @@ class ObjectSpriteSettings {
      */
     var renderPriority: Int = 0
 
+    /** Horizontal offset from the ground anchor in world units. */
     var offsetX: Float = 0f
+    /** Vertical offset from the ground anchor in world units, upwards. */
     var offsetY: Float = 0f
 
+    /**
+     * Width in world units before [scale], or null for the projected width of the
+     * footprint.
+     */
     var width: Float? = null
+    /** Height in world units before [scale], or null to keep the aspect ratio. */
     var height: Float? = null
+    /** Factor applied to the resulting width and height. */
     var scale: Float = 1f
 
     internal fun validate() {

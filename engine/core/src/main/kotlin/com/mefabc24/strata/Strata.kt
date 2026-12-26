@@ -28,6 +28,11 @@ import com.mefabc24.strata.world.WorldManager
  *
  * Strata owns one shared runtime with screen navigation and registered,
  * game-owned worlds.
+ *
+ * Except for [engineSettings] and [simulation], the runtime properties are
+ * available only after [create], normally from [StrataGame.onReady] on. They
+ * fail earlier, including inside the configuration block. [world], [view] and
+ * [placement] address the active world and additionally require one.
  */
 @Suppress("unused")
 class Strata : Disposable {
@@ -49,21 +54,27 @@ class Strata : Disposable {
         get() = activeScene
             ?: error("Strata has not been created yet.")
 
+    /** Registered terrain types and their prepared visuals. */
     val terrain: TerrainRegistry
         get() = scene.terrain
 
+    /** Registered object types and their prepared visuals. */
     val objects: ObjectRegistry
         get() = scene.objects
 
+    /** Registered entity types and their prepared visuals. */
     val entities: EntityRegistry
         get() = scene.entities
 
+    /** Registered sounds. */
     val sounds: SoundRegistry
         get() = scene.sounds
 
+    /** Sound and music playback, and volumes. */
     val audio: StrataAudio
         get() = scene.audio
 
+    /** Live settings of the developer diagnostics and tools. */
     val debug: DebugSettings
         get() = scene.debug
 
@@ -75,18 +86,32 @@ class Strata : Disposable {
     val lighting: Lighting
         get() = scene.lighting
 
+    /** The active world. Fails while no world is active, such as on a UI-only screen. */
     val world: World
         get() = scene.world
 
+    /** Camera, projection and picking of the active world. Fails while no world is active. */
     val view: IsoWorldView
         get() = scene.view
 
+    /**
+     * Placement controller of the active world.
+     *
+     * Every world has its own controller. Fails while no world is active or if the
+     * scene does not configure `placement {}`.
+     */
     val placement: PlacementController
         get() = scene.placement
 
+    /** Input routing between UI, developer tools and the world. */
     val input: StrataInput
         get() = scene.input
 
+    /**
+     * The single UI created with [createUi].
+     *
+     * UI defined on a screen is not available here. It belongs to [screens].
+     */
     val ui: StrataUi
         get() = scene.ui
 
@@ -160,6 +185,8 @@ class Strata : Disposable {
 
     /**
      * Attaches game-owned world state to the active scene.
+     *
+     * Games with registered worlds or screens use [worlds] instead.
      */
     fun attachWorld(
         world: World,
@@ -172,7 +199,10 @@ class Strata : Disposable {
     }
 
     /**
-     * Creates and attaches the scene UI.
+     * Creates and attaches one persistent UI outside of screen navigation.
+     *
+     * The caller owns [skin]. UI that belongs to a screen is defined with
+     * `ui {}` in [screens] instead.
      */
     fun createUi(
         skin: Skin,
@@ -203,10 +233,12 @@ class Strata : Disposable {
         return screens.apply(configure)
     }
 
+    /** Renders the active world and all visible UI. */
     fun render() {
         scene.render()
     }
 
+    /** Applies a new window size to views and UI. */
     fun resize(
         width: Int,
         height: Int

@@ -2,6 +2,15 @@ package com.mefabc24.strata.world
 
 import com.badlogic.gdx.graphics.Color
 
+/**
+ * A [Placeable] at a position in a world.
+ *
+ * [World.place] creates and registers instances. An instance created directly is
+ * not part of any world, but can be used to calculate [occupiedTiles].
+ *
+ * [x] and [y] are the placement origin of the footprint, which is not
+ * necessarily its smallest coordinate. Change them with [World.relocate].
+ */
 class PlacedObject(
     val placeable: Placeable,
     x: Int,
