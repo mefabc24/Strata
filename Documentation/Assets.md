@@ -92,7 +92,7 @@ Directional sheets require distinct, non-negative rows for either the four diago
 
 A static atlas visual requires exactly one region with the requested name. An animated atlas visual uses libGDX indexed regions in ascending, unique index order. The regions must be indexed.
 
-World visual regions must be packed without rotation or whitespace stripping. Rendering bounds and alpha masks assume that packed and original dimensions match. `engine:tools` supplies `TextureAtlasPacker` with compatible defaults; see [the atlas tool README](../engine/tools/README.md). In this repository, `:sandbox:packTextures` packs `sandbox/src/main/assets-src/tiles` into `sandbox/src/main/resources/atlas`.
+World visual regions must be packed without rotation or whitespace stripping. Rendering bounds and alpha masks assume that packed and original dimensions match. `engine:tools` supplies `TextureAtlasPacker` with compatible defaults; see [the atlas tool README](../engine/tools/README.md). That guide covers the whole way from source images in a game project to registered regions.
 
 ## Object and entity alpha masks
 
