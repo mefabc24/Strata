@@ -16,25 +16,56 @@ enum class PlacementFailureReason {
     EXTERNAL_VALIDATOR_REJECTED
 }
 
-/** Result of the authoritative placement checks used by the controller. */
+/**
+ * Result of the authoritative placement checks used by the controller.
+ *
+ * [reason] tells which check failed. Every reason except
+ * [PlacementFailureReason.EXTERNAL_VALIDATOR_REJECTED] is determined by the
+ * engine. For that one, [rejectionId] and [detail] are the explanation given by
+ * the game, if any.
+ */
 data class PlacementDiagnostic(
     val valid: Boolean,
-    val reason: PlacementFailureReason? = null,
-    val detail: String? = null
+    val reason: PlacementFailureReason?,
+    val detail: String?,
+    val rejectionId: PlacementRejectionId?
 ) {
+    /** Creates a diagnostic without a game-defined reason. */
+    constructor(
+        valid: Boolean,
+        reason: PlacementFailureReason? = null,
+        detail: String? = null
+    ) : this(valid, reason, detail, rejectionId = null)
+
     init {
         require(valid == (reason == null)) {
             "A valid placement cannot have a failure reason."
         }
+        require(
+            rejectionId == null ||
+                reason == PlacementFailureReason.EXTERNAL_VALIDATOR_REJECTED
+        ) {
+            "Only an external rejection can have a rejection ID."
+        }
     }
+
+    /** Keeps callers working that were compiled before [rejectionId] existed. */
+    @Deprecated("Binary compatibility only.", level = DeprecationLevel.HIDDEN)
+    fun copy(
+        valid: Boolean = this.valid,
+        reason: PlacementFailureReason? = this.reason,
+        detail: String? = this.detail
+    ) = PlacementDiagnostic(valid, reason, detail, rejectionId)
 }
 
 /**
  * Manages object placement and its previews.
  *
  * Geometric placement is validated by the world.
- * Additional game-specific rules can be supplied through
- * the placement validator.
+ * Additional game-specific rules can be supplied through the placement
+ * validator and, with an explanation, through [rejectionFor]. Both have to
+ * allow a placement. They run only for positions that passed all engine checks,
+ * and [rejectionFor] only after the validator accepted.
  */
 class PlacementController(
     private val world: World,
@@ -47,8 +78,32 @@ class PlacementController(
     ) -> Boolean = { _, _ -> true },
     private val previewEnabled: Boolean = true,
     entityPreviewSettings: PlacementEntityPreviewSettings =
-        PlacementEntityPreviewSettings()
+        PlacementEntityPreviewSettings(),
+    private val rejectionFor: PlacementRejectionResolver
 ) {
+    /** Creates a controller whose game rules do not explain rejections. */
+    constructor(
+        world: World,
+        style: PlacementPreviewStyle = PlacementPreviewStyle(),
+        previewBoundsPolicy: PlacementPreviewBoundsPolicy =
+            PlacementPreviewBoundsPolicy.ALL_TILES_INSIDE,
+        placementValidator: (
+            placeable: Placeable,
+            position: TilePosition
+        ) -> Boolean = { _, _ -> true },
+        previewEnabled: Boolean = true,
+        entityPreviewSettings: PlacementEntityPreviewSettings =
+            PlacementEntityPreviewSettings()
+    ) : this(
+        world = world,
+        style = style,
+        previewBoundsPolicy = previewBoundsPolicy,
+        placementValidator = placementValidator,
+        previewEnabled = previewEnabled,
+        entityPreviewSettings = entityPreviewSettings,
+        rejectionFor = { _, _ -> null }
+    )
+
     internal val objectPreviewSettings = PlacementObjectPreviewSettings().also {
         it.enabled = previewEnabled
         it.validColor = style.validColor
@@ -108,6 +163,17 @@ class PlacementController(
 
     /** Diagnostic for the most recently evaluated hover or drag position. */
     var currentDiagnostic: PlacementDiagnostic? = null
+        private set
+
+    /**
+     * Results of the most recent [placeAt] call, one for every distinct origin
+     * in placement order.
+     *
+     * They explain skipped origins without validating them again. The list is
+     * empty if placement was disabled or no factory was selected. Finishing a
+     * [path] counts as such a call; hovering and previews do not change it.
+     */
+    var lastPlacementDiagnostics: List<PlacementDiagnostic> = emptyList()
         private set
 
     /**
@@ -261,6 +327,7 @@ class PlacementController(
         position: TilePosition
     ): PlacedObject? {
         path.cancel()
+        lastPlacementDiagnostics = emptyList()
         if (!enabled) return null
 
         val create =
@@ -268,9 +335,9 @@ class PlacementController(
 
         val placeable = create()
 
-        if (!diagnose(placeable, position).valid) {
-            return null
-        }
+        val diagnostic = diagnose(placeable, position)
+        lastPlacementDiagnostics = listOf(diagnostic)
+        if (!diagnostic.valid) return null
 
         return world.place(
             placeable = placeable,
@@ -304,15 +371,20 @@ class PlacementController(
         positions: Iterable<TilePosition>
     ): List<PlacedObject> {
         path.cancel()
+        lastPlacementDiagnostics = emptyList()
         if (!enabled) return emptyList()
 
         val create = selectedFactory ?: return emptyList()
+        val diagnostics = mutableListOf<PlacementDiagnostic>()
+        lastPlacementDiagnostics = diagnostics
 
         return buildList {
             for (position in distinctPositions(positions)) {
                 val placeable = create()
 
-                if (!diagnose(placeable, position).valid) continue
+                val diagnostic = diagnose(placeable, position)
+                diagnostics += diagnostic
+                if (!diagnostic.valid) continue
 
                 world.place(
                     placeable = placeable,
@@ -352,10 +424,17 @@ class PlacementController(
                 reason = PlacementFailureReason.RESERVED_TILE_CONFLICT
             )
         }
-        if (!placementValidator(placeable, position)) {
+        val rejection = if (placementValidator(placeable, position)) {
+            rejectionFor(placeable, position)
+        } else {
+            UNEXPLAINED_REJECTION
+        }
+        if (rejection != null) {
             return PlacementDiagnostic(
                 valid = false,
-                reason = PlacementFailureReason.EXTERNAL_VALIDATOR_REJECTED
+                reason = PlacementFailureReason.EXTERNAL_VALIDATOR_REJECTED,
+                detail = rejection.detail,
+                rejectionId = rejection.id
             )
         }
         return PlacementDiagnostic(valid = true)
@@ -392,5 +471,9 @@ class PlacementController(
             PlacementPreviewBoundsPolicy.ALWAYS ->
                 true
         }
+    }
+
+    private companion object {
+        val UNEXPLAINED_REJECTION = PlacementRejection()
     }
 }

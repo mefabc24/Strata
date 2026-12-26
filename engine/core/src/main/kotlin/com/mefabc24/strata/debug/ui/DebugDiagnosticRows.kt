@@ -146,9 +146,8 @@ internal fun placementDiagnosticRows(
         rows += DebugDiagnosticRow("Valid", (diagnostics.size - invalid.size).toString())
     }
     if (invalid.isNotEmpty()) {
-        val reasons = invalid.groupingBy { it.reason }.eachCount()
-            .entries.joinToString { (reason, count) ->
-                val text = placementReasonText(reason)
+        val reasons = invalid.groupingBy(::placementRejectionText).eachCount()
+            .entries.joinToString { (text, count) ->
                 if (count == 1) text else "$text ($count)"
             }
         rows += DebugDiagnosticRow("Reason", reasons)
@@ -209,6 +208,19 @@ internal fun pathfindingDiagnosticRows(
         DebugDiagnosticRow("Path", formatTilePositions(result.path.orEmpty()))
     )
 }
+
+/** Describes a rejection including the explanation given by the game. */
+internal fun placementRejectionText(diagnostic: PlacementDiagnostic): String {
+    val reason = placementReasonText(diagnostic.reason)
+    val explanation = diagnostic.gameExplanation() ?: return reason
+    return "$reason: $explanation"
+}
+
+/** Returns the game-defined reason as text, or null if none was given. */
+internal fun PlacementDiagnostic.gameExplanation(): String? =
+    listOfNotNull(rejectionId?.toString(), detail)
+        .joinToString(" - ")
+        .ifEmpty { null }
 
 internal fun placementReasonText(reason: PlacementFailureReason?): String = when (reason) {
     PlacementFailureReason.FOOTPRINT_OUTSIDE_WORLD -> "Footprint outside world"

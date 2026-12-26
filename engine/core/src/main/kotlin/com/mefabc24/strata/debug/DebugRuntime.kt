@@ -21,6 +21,7 @@ import com.mefabc24.strata.debug.tools.DebugRemovalKind
 import com.mefabc24.strata.debug.tools.DebugWorldRemover
 import com.mefabc24.strata.debug.ui.DebugPanel
 import com.mefabc24.strata.debug.ui.DebugNotificationOverlay
+import com.mefabc24.strata.debug.ui.gameExplanation
 import com.mefabc24.strata.iso.EntityPickingMode
 import com.mefabc24.strata.iso.IsoWorldView
 import com.mefabc24.strata.iso.ObjectPickingMode
@@ -280,7 +281,10 @@ internal class DebugRuntime(
                 )
             } else {
                 settings.notify(
-                    DebugActionMessages.placementRejected(diagnostic?.reason),
+                    DebugActionMessages.placementRejected(
+                        diagnostic?.reason,
+                        diagnostic?.gameExplanation()
+                    ),
                     DebugNotificationSeverity.WARNING
                 )
             }
