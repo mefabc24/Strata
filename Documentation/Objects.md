@@ -104,6 +104,17 @@ world.remove(placed)
 
 `getObjects()` is a read-only live view. `objectVersion` changes after successful placement/removal. Objects have no movement state and do not share the entity system.
 
+## Tint
+
+`PlacedObject.tint` multiplies the sprite with a color, for example to highlight a selection or to fade an object:
+
+```kotlin
+placed.tint = Color(1f, 0.85f, 0.4f, 1f)
+placed.tint = null // Default appearance.
+```
+
+White changes nothing, and an alpha below one makes the object translucent. Colors are copied, so assign the property again to change the tint. It survives relocation and visual state changes, and affects neither picking nor render order. Placement previews keep their own colors.
+
 ## Picking
 
 Footprint picking checks the tile under the pointer and then `getObjectAt`. Sprite-alpha picking checks the current visual's rendered bounds and alpha mask. `SPRITE_OR_FOOTPRINT` tries the sprite first, then the footprint. Visual offsets and size settings therefore affect sprite picking but never logical occupancy.

@@ -235,7 +235,7 @@ All entity `show...` flags default to `false` and line width defaults to `1f`. `
 
 `worldInfo` provides tile coordinates, terrain IDs, overlay information, occupancy, missing-visual markers, and the world origin. All are disabled by default; label zoom and count limits default to `1.5f` and 256.
 
-`worldVisibility` hides renderer categories for diagnosis without changing world contents. Ground, overlays, placed objects, entities, and every overlay layer are visible by default. `showAll()` restores normal visibility.
+`worldVisibility` hides renderer categories for diagnosis without changing world contents. Ground, overlays, placed objects, entities, and every overlay layer are visible by default. `showAll()` restores normal visibility. Overlay layers hidden by the game through `World.setOverlayLayerVisible` stay hidden.
 
 `picking`, `renderOrder`, `culling`, and `camera` diagnostics default to no active visuals. Picking itself and both Picking child visuals default to disabled. Render-order mode defaults to `CALCULATED`, priority focus to `OFF`, selected priority to `0`, heatmap steps to `PER_TILE`, priority alpha to `0.2f`, and geometry line width to `2f`.
 

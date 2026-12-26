@@ -60,6 +60,26 @@ registerStateful<Workshop>(
 
 The resolver runs at runtime. Missing states fail instead of loading assets late. Strata compares state IDs but assigns no semantic meaning to `IDLE`, `WORKING`, or any other name.
 
+### Size and offset per state
+
+Sprites of different states rarely share the same dimensions. Pass `settings` to give a state its own offset, size, or scale:
+
+```kotlin
+registerStateful<Workshop>(
+    stateFor = { _, workshop -> workshop.state },
+    configure = { width = 64f }
+) {
+    state(WorkshopState.IDLE) { sprite("workshop-idle.png") }
+    state(WorkshopState.WORKING, settings = { height = 140f; offsetY = -6f }) {
+        sprite("workshop-working.png")
+    }
+}
+```
+
+`settings` starts with the values from `configure`, so a state changes only what it assigns: `WORKING` is still 64 units wide, and `offsetY += 4f` is relative to the registration. Assign `null` to `width` or `height` to return to automatic sizing. States without `settings` use the registration unchanged.
+
+The active state's settings apply to drawing, culling, sprite bounds, sprite picking, and previews. The footprint, the position, and `renderPriority` belong to the object and never change with its state. Entity states accept the same `settings`, which apply to every direction of the state.
+
 ## Playback clocks
 
 `VisualPlayback.LOCAL` restarts a state's animation from frame zero when that runtime identity enters the state. `SYNCHRONIZED` uses the scene clock, keeping every user of that state on the same frame schedule. The scene clock advances with `strata.simulation`, so pausing freezes world visuals and changing `timeScale` changes their playback speed. Camera and UI timing remain unscaled.

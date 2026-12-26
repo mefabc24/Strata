@@ -65,6 +65,45 @@ Increasing `x` projects down-right; increasing `y` projects down-left. Strata us
 
 Screen coordinates are window/input pixels. World coordinates are the orthographic camera's projected drawing plane. Logical tile coordinates are the square-grid values described above. `IsoWorldView.pickGrid` handles screen → world → logical-grid conversion. `pickTile` adds the finite-world bounds check.
 
+## Convert between tiles, world, and screen
+
+| Space | Origin and axes | Unit |
+| --- | --- | --- |
+| Tile space | corner of tile `(0, 0)`; see above | tiles; centers at `.5` |
+| World plane | same corner; X right, **Y up** | world units, as used for sprite sizes |
+| Screen | top left of the window; X right, **Y down** | pixels, as reported by `Gdx.input` |
+
+The view converts between them:
+
+```kotlin
+val view = strata.view
+
+view.tileToWorld(4.5f, 7.5f)              // tile space -> world plane
+view.tileCenterWorld(TilePosition(4, 7))  // the same point
+view.objectCenterWorld(placed)            // ground center of the footprint
+view.entityWorld(entity)                  // ground position of an entity
+view.objectSpriteBounds(placed)           // drawn rectangle on the world plane
+view.worldToScreen(point)                 // world plane -> screen
+view.screenToWorld(screenX, screenY)      // screen -> world plane
+```
+
+Screen positions are valid until the camera moves, zooms, or is resized. Anchored UI therefore projects its position every frame, here a label above an object:
+
+```kotlin
+private val anchor = Vector2()
+private val bounds = Rectangle()
+
+fun updateLabel() {
+    view.objectSpriteBounds(placed, bounds) ?: return
+    anchor.set(bounds.x + bounds.width / 2f, bounds.y + bounds.height)
+    view.worldToScreen(anchor, anchor)
+    label.stage.screenToStageCoordinates(anchor)
+    label.setPosition(anchor.x, anchor.y, Align.bottom)
+}
+```
+
+Each function returns a new object by default. The variants with a `result` parameter write into the given object instead and avoid allocations. Results are never shared with the view.
+
 ## Bounds and queries
 
 Useful world calls and extensions include:

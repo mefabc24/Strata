@@ -116,6 +116,15 @@ Layer IDs must be non-blank and unique. Layers render in insertion order after t
 
 `overlayLayerIds` is a snapshot in render order. `forEachOverlayTile` reports every cell, including empty cells as `null`.
 
+### Show and hide layers
+
+```kotlin
+world.setOverlayLayerVisible("roads", false)
+val shown = world.isOverlayLayerVisible("roads")
+```
+
+A hidden layer keeps its tiles and its place in the render order, and it can still be edited. Layers are visible when they are added. The Debug UI has separate visibility settings for diagnosis; a layer is drawn only while both show it, and neither changes the other.
+
 ## Runtime registry access
 
 `strata.terrain.entries` returns entries in registration order. `TerrainEntry.texture` and `sprite` are valid only for a single-visual registration; stateful terrain must be resolved with a runtime tile. Registrations are already prepared by `onReady()` and cannot be added after scene setup.

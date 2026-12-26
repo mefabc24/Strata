@@ -65,7 +65,7 @@ panel(
 }
 ```
 
-Set `blocksInput = false` for a decorative overlay. The UI stage is registered before world input, so consumed panel/control events do not click through to world bindings. Empty root space does not block the world.
+Set `blocksInput = false` for a decorative overlay. The UI stage is registered before world input, so consumed panel/control events do not click through to world bindings. Empty root space does not block the world. The world is not hovered behind blocking UI either; see [Input and Picking](Input-and-Picking.md#pointer-over-ui).
 
 ## Theme and skin styles
 

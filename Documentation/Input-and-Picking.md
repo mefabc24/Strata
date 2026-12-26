@@ -11,6 +11,14 @@ flowchart LR
 
 UI processors are installed before the world processor. Inside the world view, gameplay bindings run before camera drag/scroll handling.
 
+## Pointer over UI
+
+While the pointer is over UI that blocks input, the world behind it is not hovered: `hoveredTile` and `hoveredGridPosition` are `null`, and the hover preview is hidden. This applies to the game UI, to blocking screens, and to the Debug UI. Labels, empty layout space, and panels with `blocksInput = false` do not block.
+
+A press belongs to where it started. A drag that began in the world continues to receive drag and release events above UI, and a drag that began on UI does not hover the world. Key bindings of the kinds `Tile`, `Grid`, `Object`, and `Entity` are skipped while the pointer is over blocking UI, because they would act on a hidden target. `NoPicking` key bindings always run.
+
+Blocking UI is recognized for Scene2D stages. Other processors that a game adds to `strata.input` count as blocking only while they handle a press.
+
 ## Triggers
 
 Current `WorldInputTrigger` variants are:
@@ -145,6 +153,8 @@ val entity: WorldEntity? = strata.view.pickEntity(
     EntityPickingMode.SPRITE_ALPHA
 )
 ```
+
+`hoveredTile` and `hoveredGridPosition` hold the target under the pointer without another pick. See [World and Coordinates](World-and-Coordinates.md#convert-between-tiles-world-and-screen) for the opposite direction, from tiles, objects, and entities to the screen.
 
 Sprite picking walks the current front-to-back render order, checks rendered bounds, and uses the alpha mask for the active state, direction, and animation frame. Alpha values of at least 16/255 count as solid. Missing visuals cannot be sprite-picked. Object `FOOTPRINT` remains available even if no visual is registered.
 

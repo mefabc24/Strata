@@ -32,6 +32,40 @@ placement {
 
 The block is optional. It snapshots `PlacementSettings`; a controller is created for each registered world. Object preview settings configure the placement controller and the Debug Move tool. Entity preview settings configure Debug Spawn and Move previews. Both preview types default to enabled with green valid and red invalid tints. The custom validator supplements geometric `World.canPlace` rules.
 
+## Explain rejections
+
+A validator only answers yes or no. Use `rejectionFor` to also tell why a placement is not allowed; `null` allows it:
+
+```kotlin
+enum class BuildRule : PlacementRejectionId { NO_ROAD, TOO_EXPENSIVE }
+
+placement {
+    rejectionFor { placeable, position ->
+        when {
+            !roads.isConnected(position) -> PlacementRejection(BuildRule.NO_ROAD)
+            else -> budget.missingFor(placeable)?.let { missing ->
+                PlacementRejection(BuildRule.TOO_EXPENSIVE, detail = "$missing")
+            }
+        }
+    }
+}
+```
+
+Every `PlacementDiagnostic` then carries the reason:
+
+```kotlin
+val diagnostic = strata.placement.currentDiagnostic
+when {
+    diagnostic == null || diagnostic.valid -> hideHint()
+    diagnostic.rejectionId == BuildRule.NO_ROAD -> showHint("needs a road")
+    diagnostic.reason == PlacementFailureReason.OCCUPIED_TILE -> showHint("occupied")
+}
+```
+
+`reason` is `EXTERNAL_VALIDATOR_REJECTED` for all game rules and names the failed check for all engine rules. Strata neither interprets nor translates `rejectionId` and `detail`; only the Debug UI prints them.
+
+`validator` and `rejectionFor` can be combined, and both must allow a placement. Game rules run only for positions that passed the engine checks, and `rejectionFor` only after `validator` accepted. Previews are validated every frame, so keep both cheap and free of side effects.
+
 ## Select and place
 
 Set a factory after creation. A fresh object is required for every placement:
@@ -45,6 +79,8 @@ if (placed != null) {
 }
 ```
 
+`lastPlacementDiagnostics` explains the most recent `placeAt` call or finished path, with one result per distinct origin. Read it when a placement was refused instead of validating again.
+
 Assigning `selectedFactory` immediately creates a separate preview-only instance and clears current previews. `selectedPlaceable` exposes that preview instance; it is never added to the world. Setting the factory to `null` clears selection and previews.
 
 `enabled = false` prevents placement and clears previews while retaining the factory. Re-enabling restores hover previews on a subsequent scene update.
@@ -52,6 +88,8 @@ Assigning `selectedFactory` immediately creates a separate preview-only instance
 ## Hover previews
 
 The scene calls `PlacementController.update(view.hoveredTile)` every frame. With an enabled controller and selected factory, it creates one preview for the hovered logical tile when the configured bounds policy allows it. `PlacementPreview.valid` combines world occupancy/bounds with the game validator.
+
+`hoveredTile` is `null` while the pointer is over blocking UI, so hover previews disappear there and return with the pointer. Games do not have to disable placement themselves. Explicit previews belong to a gesture and stay until the game changes them.
 
 `PlacementPreviewBoundsPolicy` affects visibility only; final placement still requires every footprint tile to be inside the world:
 

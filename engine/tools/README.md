@@ -12,6 +12,30 @@ TextureAtlasPacker.pack(
 )
 ```
 
+Games need the packer only while building. Give it a configuration of its own, so
+neither the tools nor `gdx-tools` reach the runtime classpath:
+
+```kotlin
+val atlasTools = configurations.create("atlasTools")
+
+dependencies {
+    implementation("com.mefabc24.strata:core:<version>")
+    implementation("com.mefabc24.strata:desktop:<version>")
+
+    add(atlasTools.name, "com.mefabc24.strata:tools:<version>")
+}
+
+tasks.register<JavaExec>("packTextures") {
+    classpath = atlasTools
+    mainClass.set("com.mefabc24.strata.tools.atlas.MainKt")
+    args(
+        file("src/main/assets-src/tiles").absolutePath,
+        file("src/main/resources/atlas").absolutePath,
+        "tiles"
+    )
+}
+```
+
 CLI usage:
 
 ```text

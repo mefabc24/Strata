@@ -68,6 +68,8 @@ register<Road>("road.png", factory = ::Road) {
 }
 ```
 
+`PlacedObject.tint` colors a single object without changing its order; see [Objects](Objects.md#tint). Lighting is applied on top of it.
+
 Placement previews render after normal objects and entities, in the order supplied by the placement controller. They use the selected object's active visual and tint it with the valid/invalid `PlacementPreviewStyle` color. Animation frame resolution occurs during the render using scene time, game state, and entity direction.
 
 The debug grid may appear above objects or be followed by a redraw of objects/entities/previews for `BELOW_OBJECTS`. Object/entity diagnostics render after the normal world and grid. UI always renders after the world.
