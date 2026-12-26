@@ -40,7 +40,7 @@ repositories {
     mavenCentral()
 }
 
-val strataVersion = "0.1.0"
+val strataVersion = "0.2.0"
 
 dependencies {
     implementation("com.mefabc24.strata:core:$strataVersion")
