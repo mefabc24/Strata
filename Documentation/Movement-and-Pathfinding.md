@@ -40,6 +40,16 @@ if (path != null) {
 
 `canEnter` is called for start and goal and as candidates are explored. Pathfinding does not automatically inspect terrain, objects, entities, slopes, or reservations. Encode every game rule in this predicate. Entity positions and reservations are also game concerns.
 
+The predicate may be called several times for one tile, and it is called for the start tile as well. An entity standing on a tile that became blocked therefore finds no path unless the predicate allows its own start:
+
+```kotlin
+canEnter = { position -> position == start || gameRules.canEnter(position) }
+```
+
+Different kinds of entities can use different predicates. Pass the tile next to a building as the goal if entities cannot enter the building itself; see [Building a Game](Building-a-Game.md#worker-movement).
+
+A search runs synchronously and visits at most all tiles of the world. Unreachable goals are the most expensive case because everything reachable is explored first. Avoid repeating a failed search in every frame.
+
 Supply `movementCost` when traversable edges have different costs:
 
 ```kotlin
@@ -93,8 +103,15 @@ Movement converts the current logical velocity to its projected screen direction
 
 ## What game AI owns
 
-Strata moves along a provided route. It does not choose goals, retry failed paths, avoid moving entities, reserve destinations, idle, roam, or react to world changes. The Sandbox's `SandboxRoamingController` holds those policies: it waits for a random idle duration, chooses bounded destinations, calls `findPath`, and starts `followPath` at `2f` tiles per second.
+Strata moves along a provided route. It does not choose goals, retry failed paths, avoid moving entities, reserve destinations, idle, roam, or react to world changes. There is also no arrival callback; a controller notices that `isMoving` became `false` in its update.
 
-If world occupancy changes while an entity is already following a route, Strata does not revalidate it. A game that needs dynamic avoidance should cancel or replace routes.
+If world occupancy changes while an entity is already following a route, Strata does not revalidate it. A game can check the rest of the route when `world.objectVersion` changes:
+
+```kotlin
+if (entity.isMoving && !entity.remainingPath.all(gameRules::canEnter)) {
+    entity.cancelMovement()
+    // Find a new path or choose another goal.
+}
+```
 
 See [Entities](Entities.md) and [Debugging](Debugging.md).

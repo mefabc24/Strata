@@ -11,11 +11,11 @@ val world = World(width = 50, height = 50) { x, y ->
     } else {
         TerrainType.LOW_GRASS
     }
-    SandboxTile(terrain)
+    GameTile(terrain)
 }
 ```
 
-Width and height must be positive. The tile factory is called once for every coordinate, in row-major construction order. Ground cells always contain a `Tile`; `getTile` returns `null` only when a coordinate is outside the finite world.
+`GameTile` and `TerrainType` belong to the game; see [Terrain](Terrain.md). Width and height must be positive. The tile factory is called once for every coordinate, in row-major construction order. Ground cells always contain a `Tile`; `getTile` returns `null` only when a coordinate is outside the finite world.
 
 Register the world after scene creation:
 
@@ -25,7 +25,7 @@ strata.worlds.register(
     id = worldId,
     world = world,
     terrainFor = { tile ->
-        (tile as SandboxTile).terrain
+        (tile as GameTile).terrain
     }
 )
 strata.worlds.activate(worldId)
@@ -63,6 +63,8 @@ flowchart TD
 
 Increasing `x` projects down-right; increasing `y` projects down-left. Strata uses a 2:1 diamond top face: the face width is `TileGeometry.width`, and face height is always half that width. `TileGeometry.height` is the full logical terrain sprite height and must be at least the face height.
 
+Terrain is logically flat: positions have no height, and neither tiles nor objects can be stacked.
+
 Screen coordinates are window/input pixels. World coordinates are the orthographic camera's projected drawing plane. Logical tile coordinates are the square-grid values described above. `IsoWorldView.pickGrid` handles screen → world → logical-grid conversion. `pickTile` adds the finite-world bounds check.
 
 ## Convert between tiles, world, and screen
@@ -87,26 +89,29 @@ view.worldToScreen(point)                 // world plane -> screen
 view.screenToWorld(screenX, screenY)      // screen -> world plane
 ```
 
-Screen positions are valid until the camera moves, zooms, or is resized. Anchored UI therefore projects its position every frame, here a label above an object:
+`worldToScreen` is the exact inverse of `screenToWorld` and uses the same screen convention as `Gdx.input` and input callbacks. It is not the bottom-left convention of libGDX's `Camera.project`.
 
-```kotlin
-private val anchor = Vector2()
-private val bounds = Rectangle()
+Which position to use as an anchor depends on the purpose:
 
-fun updateLabel() {
-    view.objectSpriteBounds(placed, bounds) ?: return
-    anchor.set(bounds.x + bounds.width / 2f, bounds.y + bounds.height)
-    view.worldToScreen(anchor, anchor)
-    label.stage.screenToStageCoordinates(anchor)
-    label.setPosition(anchor.x, anchor.y, Align.bottom)
-}
-```
+| Function | Position | Changes with the sprite |
+| --- | --- | --- |
+| `objectCenterWorld` | Ground center of the footprint; for irregular footprints the center of their bounding rectangle | No |
+| `entityWorld` | Ground position of the entity, before sprite offsets | No |
+| `objectSpriteBounds`, `entitySpriteBounds` | Rectangle of the complete current sprite including transparent pixels; `x` and `y` are its bottom left corner | Yes |
 
-Each function returns a new object by default. The variants with a `result` parameter write into the given object instead and avoid allocations. Results are never shared with the view.
+The sprite bounds follow the active state and animation frame, and are `null` for types without a registered visual.
 
-## Bounds and queries
+Conversions to and from the screen use the current camera, so they include zoom and viewport mode. The results are valid until the camera moves, zooms, or is resized; UI that follows the world projects its position in every frame. See [world-anchored UI](UI.md#world-anchored-ui) for the conversion to Scene2D coordinates. `screenToWorld` and `pickGrid` fail while the window is minimized, whereas `pickTile`, `pickObject`, and `pickEntity` return `null`.
 
-Useful world calls and extensions include:
+Each function returns a new object by default. The variants with a `result` parameter write into the given object, return it, and avoid allocations. `worldToScreen` accepts the same vector as input and result. Results are never shared with the view.
+
+`IsoProjection` contains the pure tile calculations behind these functions, without a camera. Its conversions are useful in tools or tests that have no view. It must be created with the tile geometry configured in `rendering {}`; in a running game, use the view instead.
+
+## Queries
+
+All queries are available on `World` itself or as extensions in `com.mefabc24.strata.world`. None of them applies terrain rules, object rules, or movement rules of the game.
+
+### Tiles and areas
 
 ```kotlin
 world.getTile(3, 4)
@@ -117,8 +122,71 @@ world.positionsIn(0..5, 0..5)
 world.forEachTile { position, tile -> /* ... */ }
 ```
 
-`neighbors` requires an in-world origin and returns only in-world positions. It defaults to four edge-connected neighbors. `positionsIn` clips the requested rectangle to world bounds. These helpers do not apply terrain, object, or game movement rules.
+`getTile` returns `null` outside the world. `neighbors` requires an in-world origin and returns only in-world positions. It defaults to four edge-connected neighbors. `positionsIn` clips the requested rectangle to world bounds.
+
+`TileArea.between(start, end)` describes the inclusive rectangle between two corners in any order, such as the start and end of a drag. It is independent of a world and does not clip:
+
+```kotlin
+val area = TileArea.between(dragStart, dragEnd)
+val inside = area.filter(world::contains)
+val size = "${area.maxX - area.minX + 1} x ${area.maxY - area.minY + 1}"
+```
+
+[Overlay layers](Terrain.md#overlay-layers) have their own functions, such as `getOverlayTile` and `forEachOverlayTile`.
+
+### Objects
+
+```kotlin
+world.isOccupied(TilePosition(5, 5))        // any object on this tile?
+world.getObjectAt(5, 5)                     // the object, or null
+world.objectsIn(0..9, 0..9)                 // distinct objects touching the area
+world.getObjects()                          // all objects
+world.getObjects().filter { it.placeable is House }
+```
+
+`objectsIn` includes objects that are only partly inside the area.
+
+### Entities
+
+`getEntities()` returns all entities. Entities do not occupy tiles, and there is no spatial index for them. Filter by position where needed:
+
+```kotlin
+val onTile = world.getEntities().filter { it.currentTile == tile }
+
+val nearest = world.getEntities().minByOrNull { entity ->
+    val dx = entity.position.x - center.x
+    val dy = entity.position.y - center.y
+    dx * dx + dy * dy
+}
+```
+
+This visits every entity. A game with many entities and frequent queries should maintain its own index.
+
+## Change the world at runtime
+
+| Change | Function |
+| --- | --- |
+| Ground tiles | `world.terrain.setTile`, `world.terrain.fill` |
+| Overlay layers | `addOverlayLayer`, `setOverlayTile`, `setOverlayLayerVisible` |
+| Objects | `place`, `relocate`, `remove`, `removeAt` |
+| Entities | `addEntity`, `removeEntity`, `teleportEntity`, and the functions of `WorldEntity` |
+
+Changes are visible in the next frame; no view has to be refreshed. The world has a fixed size and cannot be resized.
+
+`getObjects()` and `getEntities()` are live views, not snapshots. Changing the world while iterating over them throws a `ConcurrentModificationException`; iterate over a copy instead:
+
+```kotlin
+for (placed in world.getObjects().toList()) {
+    if (isDestroyed(placed)) world.remove(placed)
+}
+```
+
+`objectVersion` changes whenever an object is placed, removed, or relocated, and `entityVersion` whenever an entity is added or removed. Compare them with the last seen values to update derived data only when necessary. Terrain changes, tints, and entity movement have no version.
+
+`World` is not thread-safe. Change it on the rendering thread.
+
+## Bounds
 
 The camera derives bounds from the finite world, configured padding, logical tile geometry, and the maximum terrain sprite height. Logical grid picking can still return coordinates beyond those bounds when the cursor projects there; this is useful for finishing drag interactions outside the world.
 
-See [Terrain](Terrain.md), [Objects](Objects.md), [Entities](Entities.md), and [Input and Picking](Input-and-Picking.md).
+See [Terrain](Terrain.md), [Objects](Objects.md), [Entities](Entities.md), [UI](UI.md), and [Input and Picking](Input-and-Picking.md).
