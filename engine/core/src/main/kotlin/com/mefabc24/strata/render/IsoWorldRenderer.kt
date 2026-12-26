@@ -578,13 +578,21 @@ class IsoWorldRenderer(
         actualOrder: ActualRenderOrderRecorder?
     ) {
         for (depth in terrainDepths) {
+            val columns = TerrainDepthCulling.visibleColumns(
+                depth = depth,
+                visibleLeft = visibleArea.x,
+                visibleRight = visibleArea.x + visibleArea.width,
+                tileWidth = projection.tileWidth
+            )
             val minX = maxOf(
                 0,
-                depth - world.height + 1
+                depth - world.height + 1,
+                columns.first
             )
             val maxX = minOf(
                 world.width - 1,
-                depth
+                depth,
+                columns.last
             )
 
             for (x in minX..maxX) {
