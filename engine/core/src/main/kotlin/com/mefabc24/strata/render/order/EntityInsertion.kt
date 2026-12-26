@@ -11,20 +11,13 @@ internal class OrderedObjectGroup(
     /** Highest ground rank of all objects up to and including an index. */
     private val reachedRanks = LongArray(objects.size)
 
-    /** Lowest [WorldObjectPrimitive.backRank] from an index to the end. */
-    private val remainingBackRanks = LongArray(objects.size)
+    private val remainingBackRanks = remainingBackRanks(objects)
 
     init {
         var reached = Long.MIN_VALUE
         for (index in objects.indices) {
             reached = maxOf(reached, objects[index].groundRank)
             reachedRanks[index] = reached
-        }
-
-        var remaining = Long.MAX_VALUE
-        for (index in objects.indices.reversed()) {
-            remaining = minOf(remaining, objects[index].backRank)
-            remainingBackRanks[index] = remaining
         }
     }
 
