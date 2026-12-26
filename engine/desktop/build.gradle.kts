@@ -36,3 +36,27 @@ publishing {
 tasks.test {
     useJUnitPlatform()
 }
+
+// Developer tool: neither published nor part of the regular test tasks.
+val benchmark = sourceSets.create("benchmark") {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+
+configurations[benchmark.implementationConfigurationName]
+    .extendsFrom(configurations.api.get(), configurations.implementation.get())
+configurations[benchmark.runtimeOnlyConfigurationName]
+    .extendsFrom(configurations.runtimeOnly.get())
+
+tasks.check {
+    dependsOn(benchmark.classesTaskName)
+}
+
+tasks.register<JavaExec>("renderBenchmark") {
+    group = "verification"
+    description = "Measures world rendering for seeded scenes in a hidden window."
+    classpath = benchmark.runtimeClasspath
+    mainClass.set("com.mefabc24.strata.benchmark.RenderBenchmarkKt")
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    jvmArgs("-Xms4g", "-Xmx4g", "-XX:+UseG1GC")
+}
