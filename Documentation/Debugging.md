@@ -250,7 +250,7 @@ Selection and shape changes, leaving Build, hiding the Tool Rail, or disabling
 world picking cancel an unfinished path. Escape cancels a path before acting as
 a configured Debug Window shortcut. The separate rail **Path** tool is A*
 pathfinding, not path placement. Build uses the normal placement validator and
-ordered batch policy, skipping invalid origins. See the [Sandbox demo](../sandbox/README.md).
+ordered batch policy, skipping invalid origins. The [Sandbox demo](../sandbox/README.md) walks through both gestures.
 
 Paint and Delete share odd square brush sizes from 1 through 9. Both default to size 1, affected-area previews on, and tile borders off. Delete dragging defaults to enabled.
 
