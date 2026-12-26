@@ -32,6 +32,8 @@ class World(
      */
     private val overlayLayers = linkedMapOf<String, Array<Array<Tile?>>>()
 
+    private val hiddenOverlayLayers = mutableSetOf<String>()
+
     private var nonNullOverlayTileCount = 0
 
     /** Total number of ground tiles in this world. */
@@ -410,6 +412,36 @@ class World(
 
         overlayLayers[id] = Array(height) {
             arrayOfNulls(width)
+        }
+    }
+
+    /**
+     * Returns whether an overlay layer is shown. New layers are visible.
+     *
+     * This is the visibility chosen by the game. Debug settings can hide a
+     * layer in addition, which this function does not report.
+     */
+    fun isOverlayLayerVisible(layerId: String): Boolean {
+        requireOverlayLayer(layerId)
+        return layerId !in hiddenOverlayLayers
+    }
+
+    /**
+     * Shows or hides an overlay layer.
+     *
+     * A hidden layer keeps its tiles, can still be edited and returns to the
+     * same place in the rendering order. Visibility affects rendering only and
+     * is cheap to change.
+     *
+     * A layer is drawn only while both the game and the debug settings show
+     * it. Neither changes the visibility chosen by the other.
+     */
+    fun setOverlayLayerVisible(layerId: String, visible: Boolean) {
+        requireOverlayLayer(layerId)
+        if (visible) {
+            hiddenOverlayLayers.remove(layerId)
+        } else {
+            hiddenOverlayLayers.add(layerId)
         }
     }
 

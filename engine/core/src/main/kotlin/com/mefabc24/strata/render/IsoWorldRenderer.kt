@@ -231,7 +231,7 @@ class IsoWorldRenderer(
             maxDepth = world.width + world.height - 2
         )
 
-        val overlayIds = world.overlayLayerIds
+        val overlayIds = visibleOverlayLayers(world)
         val actualOrder = debugItems?.let {
             ActualRenderOrderRecorder(
                 worldWidth = world.width,
@@ -607,6 +607,17 @@ class IsoWorldRenderer(
         }
     }
 
+    /** Layers shown by both the game and the debug settings, in render order. */
+    private fun visibleOverlayLayers(world: World): List<String> =
+        if (visibility.terrainOverlaysVisible) {
+            world.overlayLayerIds.filter { layerId ->
+                world.isOverlayLayerVisible(layerId) &&
+                    visibility.isOverlayLayerVisible(layerId)
+            }
+        } else {
+            emptyList()
+        }
+
     private fun renderCell(
         world: World,
         x: Int,
@@ -631,9 +642,7 @@ class IsoWorldRenderer(
                 }
         }
 
-        if (!visibility.terrainOverlaysVisible) return
         for (layerId in overlayIds) {
-            if (!visibility.isOverlayLayerVisible(layerId)) continue
             stats.terrainChecked++
 
             world.getOverlayTile(layerId, x, y)
