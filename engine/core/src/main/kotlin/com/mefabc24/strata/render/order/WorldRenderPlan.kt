@@ -326,11 +326,7 @@ internal object WorldRenderPlan {
         return items
     }
 
-    /**
-     * Builds a complete plan without caching.
-     *
-     * This remains useful for isolated operations such as picking and tests.
-     */
+    /** Builds a complete plan without caching. */
     fun create(
         world: World,
         projection: IsoProjection,

@@ -64,7 +64,8 @@ class EntityPicker(
     ): WorldEntity? {
         val currentAnimationTime = animationTime()
         val entities = orderedEntities?.invoke()
-            ?: WorldRenderPlan.create(
+            ?: WorldRenderPlan.orderVisuals(
+                staticPlan = WorldRenderPlan.prepareStatic(world, projection),
                 world = world,
                 projection = projection
             ).mapNotNull { primitive ->
