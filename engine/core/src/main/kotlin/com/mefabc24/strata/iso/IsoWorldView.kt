@@ -310,12 +310,7 @@ class IsoWorldView(
         world = world,
         visualFor = objectVisualFor,
         animationTime = { animationTime },
-        orderedObjects = {
-            worldRenderer.currentRenderPlan(world)
-                .mapNotNull { primitive ->
-                    (primitive as? WorldObjectPrimitive)?.placedObject
-                }
-        },
+        orderedObjects = { worldRenderer.currentObjectOrder(world) },
         objectSettings = renderingConfig.objects,
         resolvedVisualFor = resolvedObjectVisualFor
     )
@@ -327,7 +322,7 @@ class IsoWorldView(
         visualFor = entityVisualFor,
         animationTime = { animationTime },
         orderedEntities = {
-            worldRenderer.currentRenderPlan(world)
+            worldRenderer.currentVisualOrder(world)
                 .mapNotNull { primitive ->
                     (primitive as? WorldEntityPrimitive)?.worldEntity
                 }
@@ -646,7 +641,7 @@ class IsoWorldView(
         val entityResult = entityPicker.diagnose(screenX, screenY)
         val picked = pickingTarget(
             frontmostPickedSprite(
-                worldRenderer.currentRenderPlan(world),
+                worldRenderer.currentVisualOrder(world),
                 objectResult,
                 entityResult
             ),

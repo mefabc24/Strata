@@ -17,7 +17,7 @@ import com.mefabc24.strata.render.entity.ResolvedEntityVisual
 import com.mefabc24.strata.render.entity.IsoEntityBounds
 import com.mefabc24.strata.render.entity.IsoEntityRenderer
 import com.mefabc24.strata.render.order.IsoRenderOrderMetrics
-import com.mefabc24.strata.render.order.PreviewRenderItem
+import com.mefabc24.strata.render.order.PrioritizedWorldRenderPrimitive
 import com.mefabc24.strata.render.order.TerrainCell
 import com.mefabc24.strata.render.order.WorldObjectPrimitive
 import com.mefabc24.strata.render.order.WorldEntityPrimitive
@@ -146,7 +146,9 @@ class IsoWorldRenderer(
     private var cachedObjectVersion = -1L
 
     private var staticRenderPlan: StaticWorldRenderPlan? = null
-    private var normalRenderPlan: List<WorldRenderPrimitive> = emptyList()
+
+    /** Objects and entities back to front, as ordered for the latest frame. */
+    private var visualOrder: List<PrioritizedWorldRenderPrimitive> = emptyList()
 
     private var pendingStaticPlanMs = 0.0
     private var pendingStaticPlanUpdates = 0
@@ -183,7 +185,7 @@ class IsoWorldRenderer(
 
         val renderStartNanos = System.nanoTime()
 
-        updateRenderPlan(world)
+        updateVisualOrder(world)
 
         stats.staticPlanMs = pendingStaticPlanMs
         stats.staticPlanUpdates = pendingStaticPlanUpdates
@@ -206,13 +208,16 @@ class IsoWorldRenderer(
             viewHeight
         )
 
-        val debugItems = if (collectDebugSnapshot()) {
-            ArrayList<RenderItemDebugSnapshot>(
-                normalRenderPlan.size
-            )
+        val debugItems: MutableList<RenderItemDebugSnapshot>?
+        val renderPlan: List<WorldRenderPrimitive>
+
+        if (collectDebugSnapshot()) {
+            renderPlan = calculatedPlan()
+            debugItems = ArrayList(renderPlan.size)
         } else {
+            renderPlan = visualOrder
+            debugItems = null
             debugSnapshot = null
-            null
         }
 
         batch.projectionMatrix = camera.combined
@@ -246,7 +251,7 @@ class IsoWorldRenderer(
         )
 
         var terrainRank = 0
-        for ((renderIndex, item) in normalRenderPlan.withIndex()) {
+        for ((renderIndex, item) in renderPlan.withIndex()) {
             when (item) {
                 is TerrainCell -> {
                     debugItems?.add(
@@ -381,17 +386,37 @@ class IsoWorldRenderer(
         }
     }
 
-    /**
-     * Returns the current render order while reusing cached static world data.
-     */
+    /** Returns the complete calculated plan of [world], including terrain. */
     internal fun currentRenderPlan(
         world: World
     ): List<WorldRenderPrimitive> {
-        updateRenderPlan(world)
-        return normalRenderPlan
+        updateVisualOrder(world)
+        return calculatedPlan()
     }
 
-    private fun updateRenderPlan(world: World) {
+    /** Returns objects and entities in the order the next frame draws them. */
+    internal fun currentVisualOrder(
+        world: World
+    ): List<PrioritizedWorldRenderPrimitive> {
+        updateVisualOrder(world)
+        return visualOrder
+    }
+
+    /**
+     * Returns placed objects in the order the next frame draws them. Entities
+     * do not have to be ordered for this.
+     */
+    internal fun currentObjectOrder(world: World): List<PlacedObject> =
+        updateStaticPlan(world).placedObjects
+
+    private fun calculatedPlan(): List<WorldRenderPrimitive> =
+        WorldRenderPlan.withTerrain(
+            terrain = checkNotNull(staticRenderPlan).terrain,
+            visuals = visualOrder
+        )
+
+    /** Returns the static plan, updated only if the objects have changed. */
+    private fun updateStaticPlan(world: World): StaticWorldRenderPlan {
         val cachedPlan = staticRenderPlan
 
         when {
@@ -434,10 +459,19 @@ class IsoWorldRenderer(
         cachedWorld = world
         cachedObjectVersion = world.objectVersion
 
+        return checkNotNull(staticRenderPlan)
+    }
+
+    /**
+     * Orders the current entities again. They can move without any
+     * notification, so their order is never reused.
+     */
+    private fun updateVisualOrder(world: World) {
+        val staticPlan = updateStaticPlan(world)
         val dynamicStart = System.nanoTime()
 
-        normalRenderPlan = WorldRenderPlan.withEntities(
-            staticPlan = checkNotNull(staticRenderPlan),
+        visualOrder = WorldRenderPlan.orderVisuals(
+            staticPlan = staticPlan,
             world = world,
             projection = projection,
             entityPriorityFor = entityPriorityFor
@@ -731,7 +765,7 @@ class IsoWorldRenderer(
 
         beginWorldBatch()
 
-        for (item in normalRenderPlan) {
+        for (item in visualOrder) {
             if (item is WorldObjectPrimitive && visibility.placedObjectsVisible) {
                 renderObject(
                     placed = item.placedObject,

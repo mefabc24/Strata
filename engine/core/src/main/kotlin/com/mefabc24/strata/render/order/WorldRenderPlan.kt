@@ -124,12 +124,17 @@ internal class StaticWorldRenderPlan(
     val terrain: List<TerrainCell> =
         orderedItems.filterIsInstance<TerrainCell>()
 
-    /** Objects back to front, separated by ascending render priority. */
-    val objectGroups: List<OrderedObjectGroup> = orderedItems
-        .filterIsInstance<WorldObjectPrimitive>()
+    /** All objects back to front. Entities never change this order. */
+    val orderedObjects: List<WorldObjectPrimitive> =
+        orderedItems.filterIsInstance<WorldObjectPrimitive>()
+
+    /** [orderedObjects] separated by ascending render priority. */
+    val objectGroups: List<OrderedObjectGroup> = orderedObjects
         .groupBy(WorldObjectPrimitive::renderPriority)
-        .toSortedMap()
         .map { (priority, objects) -> OrderedObjectGroup(priority, objects) }
+
+    val placedObjects: List<PlacedObject> =
+        orderedObjects.map(WorldObjectPrimitive::placedObject)
 }
 
 /** Builds a grid-aware, deterministic world rendering sequence. */
@@ -638,14 +643,22 @@ internal object WorldRenderPlan {
         )
     }
 
-    /** Returns all objects and entities back to front, without terrain. */
-    private fun orderVisuals(
+    /**
+     * Returns all objects and entities back to front, without terrain.
+     *
+     * This is everything that rendering and picking need. The result does not
+     * depend on the camera, so culling cannot change which of two visuals is
+     * drawn first.
+     */
+    fun orderVisuals(
         staticPlan: StaticWorldRenderPlan,
         world: World,
         projection: IsoProjection,
-        metrics: IsoRenderOrderMetrics?,
-        entityPriorityFor: (WorldEntity) -> Int
+        metrics: IsoRenderOrderMetrics? = null,
+        entityPriorityFor: (WorldEntity) -> Int = { 0 }
     ): List<PrioritizedWorldRenderPrimitive> {
+        if (world.getEntities().isEmpty()) return staticPlan.orderedObjects
+
         val entities = EntityInsertion(
             groups = staticPlan.objectGroups,
             depthOrder = IsoRenderOrder.comparator(projection),
@@ -669,7 +682,7 @@ internal object WorldRenderPlan {
      * Terrain is always drawn first and takes no part in the ordering. Its
      * position in the calculated plan is diagnostic information.
      */
-    private fun withTerrain(
+    fun withTerrain(
         terrain: List<TerrainCell>,
         visuals: List<PrioritizedWorldRenderPrimitive>
     ): List<WorldRenderPrimitive> {
