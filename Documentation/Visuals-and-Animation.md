@@ -78,7 +78,50 @@ registerStateful<Workshop>(
 
 `settings` starts with the values from `configure`, so a state changes only what it assigns: `WORKING` is still 64 units wide, and `offsetY += 4f` is relative to the registration. Assign `null` to `width` or `height` to return to automatic sizing. States without `settings` use the registration unchanged.
 
-The active state's settings apply to drawing, culling, sprite bounds, sprite picking, and previews. The footprint, the position, and `renderPriority` belong to the object and never change with its state. Entity states accept the same `settings`, which apply to every direction of the state.
+Values are resolved in this order:
+
+| Setting | State with `settings` | Otherwise | Default |
+| --- | --- | --- | --- |
+| `offsetX`, `offsetY` | Assigned value | Registration | `0` |
+| `width` | Assigned value | Registration | Object: projected footprint width. Entity: pixel width of the frame |
+| `height` | Assigned value | Registration | From the width and the aspect ratio of the frame |
+| `scale` | Assigned value | Registration | `1`; multiplies width and height |
+| `renderPriority` | Not available | Registration | `0` |
+
+Automatic height is calculated from the active frame, so states with differently tall images of the same width need no settings at all. A state needs its own `width` when its art is wider or narrower than that of the other states. This building grows in three stages on the same 2×2 footprint, on 64-unit tiles:
+
+```kotlin
+registerStateful<Tower>(
+    stateFor = { _, tower -> tower.stage }
+) {
+    // 128x64 pixels: exactly as wide as the footprint.
+    state(TowerStage.FOUNDATION) { sprite("tower-foundation.png") }
+    // 128x192 pixels: same width, automatically taller.
+    state(TowerStage.BUILT) { sprite("tower-built.png") }
+    // 176x256 pixels: banners overhang the footprint by 24 units on each side.
+    state(TowerStage.DECORATED, settings = { width = 176f }) {
+        sprite("tower-decorated.png")
+    }
+}
+```
+
+Sprites stay centered over the footprint and aligned at its front corner, so no offsets are needed when the art follows the same alignment.
+
+The active state's settings apply to drawing, culling, sprite bounds, sprite picking, and previews. The footprint, the position, and `renderPriority` belong to the object and never change with its state. A visual change therefore never blocks or frees tiles, and it does not reorder objects. Entity states accept the same `settings`, which apply to every direction of the state.
+
+For objects, `settings` do not apply to the `selection` visual, which uses the registration values. Settings are fixed after setup. To vary single objects at runtime, change their state or [tint](Objects.md#tint).
+
+### Change the state at runtime
+
+There is no function to set a state. Change the game data that `stateFor` reads, and the next frame shows the new state:
+
+```kotlin
+(placed.placeable as Workshop).state = WorkshopState.WORKING
+```
+
+The switch is immediate, without blending. A transition animation is a separate state that the game shows for a limited time.
+
+A preview uses its own instance created by the factory, so it shows the state of a new object.
 
 ## Playback clocks
 
@@ -95,7 +138,7 @@ state(
 }
 ```
 
-State transitions are observed when the visual is resolved for rendering/picking. Local playback state is tracked by runtime identity. Objects use the underlying `Placeable` identity; entities use the `WorldEntity` identity.
+State transitions are observed when the visual is resolved for rendering/picking. Local playback state is tracked by runtime identity. Objects use the underlying `Placeable` identity; entities use the `WorldEntity` identity. Place a separate `Placeable` instance for every object; several placements of one instance would share its state and playback.
 
 ## Directional entity visuals
 
@@ -122,7 +165,7 @@ Each direction may use any common static or animated source. A four-direction re
 
 ## Stateful directional sprite sheets
 
-The Sandbox wolf derives game state from engine movement and then selects a direction-specific row:
+This wolf derives its game state from engine movement and then selects a direction-specific row:
 
 ```kotlin
 enum class WolfState : VisualStateId { IDLE, WALK }
