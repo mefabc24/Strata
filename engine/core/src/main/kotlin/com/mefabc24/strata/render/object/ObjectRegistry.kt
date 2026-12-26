@@ -9,6 +9,8 @@ import com.mefabc24.strata.render.sprite.SpriteAlphaMaskCache
 import com.mefabc24.strata.render.sprite.PreparedVisualDefinition
 import com.mefabc24.strata.render.sprite.ResolvedVisual
 import com.mefabc24.strata.render.sprite.SpriteDefinitionBuilder
+import com.mefabc24.strata.render.sprite.SpriteSettingsByState
+import com.mefabc24.strata.render.sprite.SpriteStateSettings
 import com.mefabc24.strata.render.sprite.StatefulSpriteBuilder
 import com.mefabc24.strata.render.sprite.VisualDefinition
 import com.mefabc24.strata.render.sprite.VisualPlayback
@@ -52,6 +54,40 @@ class ObjectSpriteSettings {
             "Sprite scale must be finite and positive."
         }
     }
+
+    internal fun toStateDefaults() =
+        SpriteStateSettings(offsetX, offsetY, width, height, scale)
+}
+
+/** Defines the game-owned visual states of one object type. */
+class ObjectStatefulVisualBuilder internal constructor(
+    resolvePath: (String) -> String,
+    defaultPlayback: VisualPlayback
+) : StatefulSpriteBuilder(resolvePath, defaultPlayback) {
+    internal val settings =
+        mutableMapOf<VisualStateId, SpriteStateSettings.() -> Unit>()
+
+    /**
+     * Defines the sprite used by [id] with its own placement and size.
+     *
+     * [settings] starts with the values configured for the object type and
+     * changes only what it assigns:
+     *
+     * ```kotlin
+     * state(BuildingStage.TOWER, settings = { width = 96f; offsetY = -8f }) {
+     *     sprite("tower.png")
+     * }
+     * ```
+     */
+    fun state(
+        id: VisualStateId,
+        playback: VisualPlayback = defaultPlayback,
+        settings: SpriteStateSettings.() -> Unit,
+        configure: SpriteDefinitionBuilder.() -> Unit
+    ) {
+        state(id, playback, configure)
+        this.settings[id] = settings
+    }
 }
 
 /**
@@ -65,14 +101,15 @@ class ObjectEntry internal constructor(
     internal val definition: VisualDefinition<PlacedObject, SpriteSource>,
     internal val selectionSource: SpriteSource?,
     private val factory: (() -> Placeable)?,
-    internal val settings: ObjectSpriteSettings
+    internal val settings: ObjectSpriteSettings,
+    internal val spriteSettings: SpriteSettingsByState
 ) {
     internal val sources = definition.sources()
     internal val allSources = (sources + listOfNotNull(selectionSource)).distinct()
 
     private var preparedDefinition:
         PreparedVisualDefinition<PlacedObject, ObjectVisual>? = null
-    private var preparedVisuals: List<ObjectVisual> = emptyList()
+    private var preparedVisual: ObjectVisual? = null
     private var preparedSelectionVisual: ObjectVisual? = null
 
     val visual: ObjectVisual
@@ -80,7 +117,7 @@ class ObjectEntry internal constructor(
             check(definition is VisualDefinition.Single) {
                 "Object type $type is stateful and requires a runtime object."
             }
-            return preparedVisuals.singleOrNull()
+            return preparedVisual
                 ?: error("Object type $type is not prepared.")
         }
 
@@ -114,11 +151,11 @@ class ObjectEntry internal constructor(
 
     internal fun prepare(
         definition: PreparedVisualDefinition<PlacedObject, ObjectVisual>,
-        visuals: List<ObjectVisual>,
+        visual: ObjectVisual?,
         selectionVisual: ObjectVisual?
     ) {
         preparedDefinition = definition
-        preparedVisuals = visuals
+        preparedVisual = visual
         preparedSelectionVisual = selectionVisual
     }
 
@@ -385,6 +422,8 @@ class ObjectRegistry internal constructor(
      * States use local playback by default, restarting when the state changes.
      * A constructible registration must provide [selection] because Strata
      * cannot infer which game-defined state represents the object in a menu.
+     * The settings in [configure] apply to [selection] and to every state that
+     * does not override them.
      */
     fun <T : Placeable> registerStateful(
         type: KClass<T>,
@@ -392,7 +431,7 @@ class ObjectRegistry internal constructor(
         stateFor: (PlacedObject) -> VisualStateId,
         configure: ObjectSpriteSettings.() -> Unit = {},
         selection: (SpriteDefinitionBuilder.() -> Unit)? = null,
-        states: StatefulSpriteBuilder.() -> Unit
+        states: ObjectStatefulVisualBuilder.() -> Unit
     ) = registerStateful(
         type = type,
         factory = factory,
@@ -408,21 +447,21 @@ class ObjectRegistry internal constructor(
         stateFor: (PlacedObject, T) -> VisualStateId,
         configure: ObjectSpriteSettings.() -> Unit = {},
         selection: (SpriteDefinitionBuilder.() -> Unit)? = null,
-        states: StatefulSpriteBuilder.() -> Unit
+        states: ObjectStatefulVisualBuilder.() -> Unit
     ) {
         checkRegistrationOpen()
         require(factory == null || selection != null) {
             "Stateful constructible object type $type requires a selection visual."
         }
-        val definitions = StatefulSpriteBuilder(
+        val builder = ObjectStatefulVisualBuilder(
             ::resolvePath,
             VisualPlayback.LOCAL
-        ).apply(states).build()
+        ).apply(states)
         val selectionSource = selection?.let { spriteSource(::resolvePath, it) }
         registerDefinition(
             type = type,
             definition = VisualDefinition.Stateful(
-                states = definitions,
+                states = builder.build(),
                 stateFor = { placed ->
                     stateFor(placed, type.java.cast(placed.placeable))
                 },
@@ -430,7 +469,8 @@ class ObjectRegistry internal constructor(
             ),
             selectionSource = selectionSource,
             factory = factory,
-            configure = configure
+            configure = configure,
+            stateSettings = builder.settings
         )
     }
 
@@ -439,7 +479,7 @@ class ObjectRegistry internal constructor(
         noinline stateFor: (PlacedObject) -> VisualStateId,
         noinline configure: ObjectSpriteSettings.() -> Unit = {},
         noinline selection: (SpriteDefinitionBuilder.() -> Unit)? = null,
-        noinline states: StatefulSpriteBuilder.() -> Unit
+        noinline states: ObjectStatefulVisualBuilder.() -> Unit
     ) = registerStateful(
         type = T::class,
         factory = factory,
@@ -454,7 +494,7 @@ class ObjectRegistry internal constructor(
         noinline stateFor: (PlacedObject, T) -> VisualStateId,
         noinline configure: ObjectSpriteSettings.() -> Unit = {},
         noinline selection: (SpriteDefinitionBuilder.() -> Unit)? = null,
-        noinline states: StatefulSpriteBuilder.() -> Unit
+        noinline states: ObjectStatefulVisualBuilder.() -> Unit
     ) = registerStateful(
         type = T::class,
         factory = factory,
@@ -477,8 +517,7 @@ class ObjectRegistry internal constructor(
         for (entry in registrations.values) {
             if (entry.isPrepared) continue
 
-            val settings = entry.settings
-            val visualsBySource = entry.allSources.associateWith { source ->
+            val spritesBySource = entry.allSources.associateWith { source ->
                 val sprite = source.prepare(regionFor, atlasFor)
                 val alphaMasks = alphaMaskCache.masksFor(
                     source,
@@ -487,21 +526,34 @@ class ObjectRegistry internal constructor(
                 require(alphaMasks.size == sprite.frameCount) {
                     "Object animation alpha-mask count must match its frame count."
                 }
-                ObjectVisual(
-                    sprite = sprite,
-                    alphaMasks = alphaMasks,
-                    offsetX = settings.offsetX,
-                    offsetY = settings.offsetY,
-                    width = settings.width,
-                    height = settings.height,
-                    scale = settings.scale
-                )
+                sprite to alphaMasks
+            }
+            // States with the same sprite and settings share one visual.
+            val visuals = mutableMapOf<
+                Pair<SpriteSource, SpriteStateSettings>,
+                ObjectVisual
+                >()
+            val visualFor = { state: VisualStateId?, source: SpriteSource ->
+                val settings = entry.spriteSettings[state]
+                visuals.getOrPut(source to settings) {
+                    val (sprite, alphaMasks) = spritesBySource.getValue(source)
+                    ObjectVisual(
+                        sprite = sprite,
+                        alphaMasks = alphaMasks,
+                        offsetX = settings.offsetX,
+                        offsetY = settings.offsetY,
+                        width = settings.width,
+                        height = settings.height,
+                        scale = settings.scale
+                    )
+                }
             }
             entry.prepare(
-                definition = entry.definition.prepare(visualsBySource::getValue),
-                visuals = entry.sources.map(visualsBySource::getValue),
+                definition = entry.definition.prepareStates(visualFor),
+                visual = (entry.definition as? VisualDefinition.Single)
+                    ?.let { definition -> visualFor(null, definition.source) },
                 selectionVisual = entry.selectionSource
-                    ?.let(visualsBySource::getValue)
+                    ?.let { source -> visualFor(null, source) }
             )
         }
     }
@@ -538,7 +590,8 @@ class ObjectRegistry internal constructor(
         definition: VisualDefinition<PlacedObject, SpriteSource>,
         selectionSource: SpriteSource?,
         factory: (() -> T)?,
-        configure: ObjectSpriteSettings.() -> Unit
+        configure: ObjectSpriteSettings.() -> Unit,
+        stateSettings: Map<VisualStateId, SpriteStateSettings.() -> Unit> = emptyMap()
     ) {
         checkRegistrationOpen()
         require(type !in registrations) {
@@ -547,6 +600,10 @@ class ObjectRegistry internal constructor(
 
         val settings = ObjectSpriteSettings().apply(configure)
         settings.validate()
+        val spriteSettings = SpriteSettingsByState(
+            defaults = settings.toStateDefaults(),
+            overrides = stateSettings
+        )
         (definition.sources() + listOfNotNull(selectionSource))
             .distinct()
             .forEach { it.queue(queueTexture, queueAtlas) }
@@ -556,7 +613,8 @@ class ObjectRegistry internal constructor(
             definition = definition,
             selectionSource = selectionSource,
             factory = factory?.let { create -> { create() } },
-            settings = settings
+            settings = settings,
+            spriteSettings = spriteSettings
         )
     }
 

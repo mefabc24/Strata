@@ -30,9 +30,9 @@ internal data class VisualStateDefinition<S : Any>(
  * Runtime state resolution never loads assets and fails when a resolver
  * returns an identifier that was not registered.
  */
-class StatefulSpriteBuilder internal constructor(
+open class StatefulSpriteBuilder internal constructor(
     private val resolvePath: (String) -> String,
-    private val defaultPlayback: VisualPlayback
+    internal val defaultPlayback: VisualPlayback
 ) {
     private val states = linkedMapOf<VisualStateId, VisualStateDefinition<SpriteSource>>()
 
@@ -75,13 +75,20 @@ internal sealed interface VisualDefinition<C : Any, S : Any> {
 
     fun <V : Any> prepare(
         prepareSource: (S) -> V
+    ): PreparedVisualDefinition<C, V> = prepareStates { _, source ->
+        prepareSource(source)
+    }
+
+    /** Prepares each source together with its state, null for a single visual. */
+    fun <V : Any> prepareStates(
+        prepareSource: (VisualStateId?, S) -> V
     ): PreparedVisualDefinition<C, V> {
         return when (this) {
-            is Single -> PreparedVisualDefinition.Single(prepareSource(source))
+            is Single -> PreparedVisualDefinition.Single(prepareSource(null, source))
             is Stateful -> PreparedVisualDefinition.Stateful(
-                states = states.mapValues { (_, definition) ->
+                states = states.mapValues { (state, definition) ->
                     VisualStateDefinition(
-                        source = prepareSource(definition.source),
+                        source = prepareSource(state, definition.source),
                         playback = definition.playback
                     )
                 },
