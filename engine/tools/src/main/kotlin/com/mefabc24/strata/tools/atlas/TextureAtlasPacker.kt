@@ -2,12 +2,14 @@ package com.mefabc24.strata.tools.atlas
 
 import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.tools.texturepacker.TexturePacker
+import com.badlogic.gdx.tools.texturepacker.TexturePackerFileProcessor
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.extension
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
-import kotlin.io.path.name
+import kotlin.io.path.listDirectoryEntries
 
 /** Paths and output name for one Strata-compatible texture atlas. */
 data class AtlasPackingConfig(
@@ -24,6 +26,13 @@ data class AtlasPackingResult(
 
 /** Packs PNG source trees with settings accepted by Strata world visuals. */
 object TextureAtlasPacker {
+    /**
+     * Generates the atlas and replaces its previous version.
+     *
+     * Files of the previous version are removed as described for [clean]. All
+     * other files in the output directory are preserved: a page whose usual name
+     * is taken by one of them gets the next free number.
+     */
     @JvmStatic
     fun pack(config: AtlasPackingConfig): AtlasPackingResult {
         validate(config)
@@ -33,25 +42,30 @@ object TextureAtlasPacker {
         }
 
         clean(config.outputDirectory, config.atlasName)
-        TexturePacker.process(
-            settings(),
-            config.sourceDirectory.toString(),
-            config.outputDirectory.toString(),
-            config.atlasName
-        )
+        writeAtlas(config)
 
         val metadata = config.outputDirectory.resolve("${config.atlasName}.atlas")
         check(metadata.isRegularFile()) {
             "TexturePacker did not create atlas metadata: $metadata"
         }
-        val pages = generatedPages(config.outputDirectory, config.atlasName)
+        val pages = referencedPages(metadata)
+            .map(config.outputDirectory::resolve)
+            .sorted()
         check(pages.isNotEmpty()) {
             "TexturePacker did not create any atlas pages for '${config.atlasName}'."
         }
         return AtlasPackingResult(metadata, pages)
     }
 
-    /** Removes only metadata and PNG pages generated for [atlasName]. */
+    /**
+     * Removes the metadata of [atlasName] and the PNG pages generated for it.
+     *
+     * A page is removed only if the metadata refers to it, its name follows the
+     * naming of generated pages, and no other atlas in the directory uses it.
+     * Without metadata nothing is removed, because file names alone do not tell
+     * to which atlas a page belongs: `tiles2.png` can be the second page of
+     * `tiles` or the first page of `tiles2`.
+     */
     @JvmStatic
     fun clean(outputDirectory: Path, atlasName: String): List<Path> {
         validateAtlasName(atlasName)
@@ -62,8 +76,10 @@ object TextureAtlasPacker {
 
         val generated = buildList {
             val metadata = outputDirectory.resolve("$atlasName.atlas")
-            if (metadata.isRegularFile()) add(metadata)
-            addAll(generatedPages(outputDirectory, atlasName))
+            if (metadata.isRegularFile()) {
+                add(metadata)
+                addAll(ownedPages(metadata, atlasName))
+            }
         }
         generated.forEach(Files::delete)
         return generated
@@ -97,18 +113,54 @@ object TextureAtlasPacker {
         }
     }
 
-    private fun generatedPages(
-        outputDirectory: Path,
-        atlasName: String
-    ): List<Path> {
-        if (!outputDirectory.isDirectory()) return emptyList()
-        val pagePattern = Regex("^${Regex.escape(atlasName)}(?:\\d+)?\\.png$")
-        return Files.list(outputDirectory).use { paths ->
-            paths.filter {
-                it.isRegularFile() && pagePattern.matches(it.name)
-            }.sorted().toList()
+    private fun writeAtlas(config: AtlasPackingConfig) {
+        // By default libGDX deletes every image whose name starts with the atlas
+        // name followed by digits, including pages of other atlases.
+        val processor = object : TexturePackerFileProcessor(
+            settings(),
+            config.atlasName,
+            null
+        ) {
+            override fun deleteOutput(outputRoot: File) = Unit
+        }
+        try {
+            processor.process(
+                config.sourceDirectory.toFile(),
+                config.outputDirectory.toFile()
+            )
+        } catch (failure: Exception) {
+            throw RuntimeException("Error packing images: ${failure.message}", failure)
         }
     }
+
+    private fun ownedPages(metadata: Path, atlasName: String): List<Path> {
+        val directory = metadata.toAbsolutePath().parent
+        val pageName = Regex(
+            "${Regex.escape(atlasName)}(-?\\d+)?\\.png",
+            RegexOption.IGNORE_CASE
+        )
+        val foreignPages = directory.listDirectoryEntries()
+            .filter { file ->
+                file.extension.equals("atlas", ignoreCase = true) &&
+                    file.isRegularFile() && !Files.isSameFile(file, metadata)
+            }
+            .flatMap(::referencedPages)
+            .map(String::lowercase)
+            .toSet()
+
+        return referencedPages(metadata)
+            .filter { it.matches(pageName) && it.lowercase() !in foreignPages }
+            .map(metadata::resolveSibling)
+            .filter { it.isRegularFile() }
+            .sorted()
+    }
+
+    /** Names of the PNG pages in atlas metadata, whose regions have no extension. */
+    private fun referencedPages(metadata: Path): List<String> =
+        metadata.toFile().readLines()
+            .map(String::trim)
+            .filter { it.endsWith(".png", ignoreCase = true) }
+            .distinct()
 
     private fun settings() = TexturePacker.Settings().apply {
         rotation = false

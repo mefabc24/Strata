@@ -107,10 +107,10 @@ com.mefabc24.strata.tools.atlas.CleanMainKt <outputDir> <atlasName>
 
 The first command packs, the second only removes generated files. The exit code is `2` for wrong arguments and `1` for a failure.
 
-Packing first removes `<atlasName>.atlas`, `<atlasName>.png`, and the numbered pages `<atlasName>2.png`, `<atlasName>3.png`, …. Therefore:
+Both remove the previous version of the atlas: its metadata and the pages that this metadata lists. All other files stay, so several atlases can share an output directory, even with overlapping names such as `tiles` and `tiles2`.
 
-- Do not keep hand-made images with such names in the output directory.
-- Do not use two atlas names in one directory that differ only by a number at the end. Packing `tiles` would delete the page of an atlas named `tiles2`.
+- Page names are not fixed. The second page of `tiles` is usually `tiles2.png`, but gets the next free number if that file already exists. Always load atlases through their `.atlas` file.
+- Pages without metadata are never removed. After deleting an `.atlas` file by hand, delete its pages by hand as well.
 
 ## Common problems
 
