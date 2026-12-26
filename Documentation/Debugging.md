@@ -175,6 +175,8 @@ Each metric has a `displayName`, a `DebugPerformanceUnit` (`MILLISECONDS`, `FRAM
 
 Terminal output records completed-world-render metrics and periodically writes a `StrataPerf` libGDX log entry. It reports frame time and FPS, world CPU render time, static and dynamic render-plan work, terrain/object/entity drawn and checked counts, previews, and draw calls. The most recent raw `RenderStats` is readable from `strata.view.renderStats`.
 
+To compare the rendering cost of two engine versions, use the reproducible [render benchmark](../engine/desktop/src/benchmark/README.md) instead of a running game.
+
 ## Visual diagnostics
 
 The following runtime example uses the current nested API:

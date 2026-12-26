@@ -58,6 +58,8 @@ Strata renders visible terrain first, walking isometric depth rows. For each ter
 
 After the terrain pass, placed objects and entities use an isometric back-to-front plan based on logical spatial bounds. Entities use continuous point-like sort positions; placed objects use their footprint extents. Stable fallback keys make ambiguous relationships deterministic. These ordering helpers are internal and are not a game API.
 
+The order of placed objects is reused until an object is added, moved, or removed; then all objects are ordered again. Entities are inserted into that order every frame, so moving entities never reorder objects. The order does not depend on the camera: culling skips sprites outside the view but never changes which of two sprites is drawn first. Picking uses the same order. Only terrain cells near the view are visited, so terrain cost follows the visible area instead of the world size.
+
 Object and entity sprite settings expose `renderPriority`, which defaults to `0`. Lower priority groups render before higher groups, even when their spatial relationship would imply the reverse. Spatial ordering remains intact inside one priority group. Use priorities for intentional categories such as ground-hugging road objects; use normal footprint/position sorting within a category.
 
 ```kotlin
