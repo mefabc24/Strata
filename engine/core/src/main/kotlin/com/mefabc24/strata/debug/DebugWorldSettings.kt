@@ -1,6 +1,7 @@
 package com.mefabc24.strata.debug
 
 import com.badlogic.gdx.graphics.Color
+import com.mefabc24.strata.world.World
 
 enum class DebugGridRenderLayer { BELOW_OBJECTS, ABOVE_OBJECTS }
 enum class DebugGridExtent { WORLD, VISIBLE }
@@ -53,7 +54,12 @@ class DebugWorldInfoSettings {
         set(value) { storedOriginColor = value.cpy() }
 }
 
-/** Debug-only category visibility. These flags never alter world contents. */
+/**
+ * Debug-only category visibility. These flags never alter world contents.
+ *
+ * Overlay layers hidden by the game through [World.setOverlayLayerVisible] stay
+ * hidden, whatever these settings allow.
+ */
 class DebugWorldVisibilitySettings {
     var groundTerrainVisible: Boolean = true
     var terrainOverlaysVisible: Boolean = true

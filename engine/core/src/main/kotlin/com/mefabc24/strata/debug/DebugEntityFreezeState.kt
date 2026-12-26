@@ -32,10 +32,11 @@ internal class DebugEntityFreezeState {
         return count
     }
 
+    /** Forgets every entity outside [activeEntities]. Runs once per frame. */
     fun retain(activeEntities: Set<WorldEntity>) {
-        frozen.removeIf { entity -> activeEntities.none { it === entity } }
-        pathfindingHeld.removeIf { entity -> activeEntities.none { it === entity } }
-        playback.keys.removeIf { entity -> activeEntities.none { it === entity } }
+        frozen.retainAll(activeEntities)
+        pathfindingHeld.retainAll(activeEntities)
+        playback.keys.retainAll(activeEntities)
     }
 
     fun isAnimationFrozen(entity: WorldEntity, freezeAnimation: Boolean): Boolean =

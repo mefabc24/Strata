@@ -1,6 +1,6 @@
 # Configuration
 
-`Strata.configure` is a one-shot Kotlin DSL. The current Sandbox shows its complete shape:
+`Strata.configure` is a one-shot Kotlin DSL. This is its complete shape. Only `scene` and its registrations are required for a visible world:
 
 ```kotlin
 override val strata = Strata().configure {
@@ -14,10 +14,10 @@ override val strata = Strata().configure {
         entityDirectory = "entities"
     ) {
         registrations {
-            terrain { registerSandboxTerrain() }
-            objects { registerSandboxObjects() }
-            entities { registerSandboxEntities() }
-            sounds { registerSandboxSounds() }
+            terrain { registerGameTerrain() }
+            objects { registerGameObjects() }
+            entities { registerGameEntities() }
+            sounds { registerGameSounds() }
         }
 
         audio { /* initial volumes */ }
@@ -31,7 +31,15 @@ override val strata = Strata().configure {
 }
 ```
 
-The `registerSandbox...` functions above are Sandbox helpers. The blocks they extend—`TerrainRegistry`, `ObjectRegistry`, `EntityRegistry`, and `SoundRegistry`—are Strata API.
+The `registerGame...` functions are extension functions of the game that keep long registrations out of the game class. They extend the receivers of the blocks, for example:
+
+```kotlin
+fun ObjectRegistry.registerGameObjects() {
+    register<House>("house.png", factory = ::House)
+}
+```
+
+The other receivers are `TerrainRegistry`, `EntityRegistry`, and `SoundRegistry`. The whole scene block can be split in the same way with functions on `StrataScene`.
 
 ## Engine
 
@@ -166,7 +174,7 @@ placement {
 }
 ```
 
-The validator supplements `World.canPlace`; it cannot allow an out-of-bounds or occupied footprint. Settings are copied for attachment, while controller selection and enablement are runtime state. See [Placement](Placement.md).
+Use `rejectionFor` instead of or in addition to `validator` to report why a position was refused. Both supplement `World.canPlace`; they cannot allow an out-of-bounds or occupied footprint. Settings are copied for attachment, while controller selection and enablement are runtime state. See [Placement](Placement.md).
 
 ## Controls
 
@@ -185,7 +193,7 @@ controls {
 }
 ```
 
-Binding lambdas run later, so the Sandbox uses provider lambdas such as `{ tools }` for `lateinit` game controllers created in `onReady()`. Do not evaluate those controllers during configuration. See [Input and Picking](Input-and-Picking.md).
+Binding lambdas run later, so they may use `lateinit` game controllers created in `onReady()`. Do not evaluate those controllers during configuration. See [Input and Picking](Input-and-Picking.md).
 
 ## What can change later
 

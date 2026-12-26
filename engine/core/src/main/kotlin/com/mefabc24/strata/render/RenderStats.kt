@@ -2,6 +2,9 @@ package com.mefabc24.strata.render
 
 /**
  * Collects rendering statistics for the most recent frame.
+ *
+ * The view updates one instance in every frame. Copy values to compare frames.
+ * "Checked" counts candidates before culling, "drawn" counts drawn sprites.
  */
 class RenderStats {
 
@@ -47,24 +50,31 @@ class RenderStats {
     var entitiesTotal = 0
         internal set
 
+    /** Number of drawn object placement previews. */
     var previewsDrawn = 0
         internal set
 
+    /** Batches submitted for the world, without UI. */
     var drawCalls = 0
         internal set
 
+    /** CPU time for ordering and submitting the world, without UI or GPU time. */
     var cpuRenderMs = 0.0
         internal set
 
+    /** Time spent ordering placed objects. Zero while no object changed. */
     var staticPlanMs = 0.0
         internal set
 
+    /** Number of times placed objects were ordered during the frame. */
     var staticPlanUpdates = 0
         internal set
 
+    /** Time spent inserting entities into the object order. */
     var dynamicPlanMs = 0.0
         internal set
 
+    /** Number of comparisons made while ordering placed objects. */
     var staticPlanRelationChecks = 0
         internal set
 

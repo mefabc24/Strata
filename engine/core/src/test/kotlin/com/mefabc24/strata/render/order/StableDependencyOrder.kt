@@ -2,10 +2,14 @@ package com.mefabc24.strata.render.order
 
 import java.util.PriorityQueue
 
-/** Resolves definite dependencies with a deterministic fallback for cycles. */
+/**
+ * Resolves definite dependencies with a deterministic fallback for cycles.
+ *
+ * Serves [ReferenceRenderOrder]; rendering does not build dependency graphs.
+ */
 internal class StableDependencyOrder<T>(
     private val items: List<T>,
-    comparator: Comparator<T>
+    comparator: Comparator<in T>
 ) {
     private val edges = List(items.size) { mutableSetOf<Int>() }
 

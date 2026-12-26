@@ -16,7 +16,14 @@ Strata owns isometric projection and rendering, the finite `World` container, te
 
 The game owns concrete `Tile`, `TerrainId`, `Placeable`, `Entity`, `SoundId`, `SoundCategoryId`, and `VisualStateId` implementations. It also owns terrain passability, build rules beyond geometric occupancy, AI, production, economy, weather, tool modes, and the meaning of states such as `IDLE`, `WALK`, `ON`, `OFF`, `WORKING`, or `RAINING`.
 
-Strata can render a state chosen by the game, but it does not decide that a workshop is `WORKING` or a wolf is `IDLE`. The Sandbox's `WolfState` and `SandboxRoamingController` are application code, not engine concepts.
+Strata can render a state chosen by the game, but it does not decide that a workshop is `WORKING` or a wolf is `IDLE`.
+
+The repository contains two things that look like game features but are not part of the API for games:
+
+- The developer tools in `strata.debug` can place objects, paint terrain, and spawn entities. They exist to inspect and test a game during development. Construction, selection, and editing for players are game code.
+- The Sandbox demonstrates the engine through these tools. Classes such as `SandboxRoamingController` are application code and cannot be used by other projects.
+
+[Building a Game](Building-a-Game.md) shows the game-owned counterparts.
 
 ## Registration, instances, and behavior
 
@@ -101,7 +108,9 @@ The current implementation has several concrete boundaries to design around:
 - pathfinding defaults to uniform-cost four-way movement but supports eight-way movement, ordered waypoints, and caller-supplied directed edge costs;
 - entities have continuous positions but no footprint, collision, occupancy, or generic AI system;
 - terrain overlay layers can be added and edited, but not removed or reordered through public API;
-- semantic states, gameplay tools, drag-building policy, and controller logic shown in Sandbox remain game-owned;
+- terrain is logically flat, without heights or slopes;
+- entity movement can be advanced only by a running scene, so there is no headless simulation of routes;
+- semantic states, construction tools, drag policies, and controllers are game-owned;
 - the project publishes Maven-compatible modules locally but currently configures no remote artifact repository.
 
-See [Configuration](Configuration.md), [World and Coordinates](World-and-Coordinates.md), and [UI](UI.md) for the concrete workflows.
+See [Events and Simulation](Events-and-Simulation.md), [Configuration](Configuration.md), [World and Coordinates](World-and-Coordinates.md), and [UI](UI.md) for the concrete workflows.

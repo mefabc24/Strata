@@ -82,18 +82,21 @@ private fun buildStatusRows(input: DebugContextInputs): List<DebugDiagnosticRow>
             val base = "Dragging $count ${if (count == 1) "placement" else "placements"}"
             val diagnostic = input.placementDiagnostic
             if (diagnostic?.valid == false) {
-                "$base — invalid: ${placementReasonText(diagnostic.reason).lowercase()}"
+                "$base — invalid: ${rejectionStatus(diagnostic)}"
             } else {
                 base
             }
         }
         input.placementDiagnostic == null -> "Hover a tile to preview"
         input.placementDiagnostic.valid -> "Placement valid"
-        else -> "Invalid: ${placementReasonText(input.placementDiagnostic.reason).lowercase()}"
+        else -> "Invalid: ${rejectionStatus(input.placementDiagnostic)}"
     }
     rows += DebugDiagnosticRow("Status", status)
     return rows
 }
+
+private fun rejectionStatus(diagnostic: PlacementDiagnostic): String =
+    placementRejectionText(diagnostic).replaceFirstChar(Char::lowercase)
 
 private fun pathStatusRows(input: DebugContextInputs): List<DebugDiagnosticRow> {
     val result = input.pathResult

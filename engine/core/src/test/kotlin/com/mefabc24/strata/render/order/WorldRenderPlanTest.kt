@@ -188,9 +188,14 @@ class WorldRenderPlanTest {
             )
 
             assertEquals(
-                objects.size,
-                dynamicMetrics.relationChecks
+                objects.filter { it.x < step },
+                dynamicPlan
+                    .takeWhile { it !is WorldEntityPrimitive }
+                    .filterIsInstance<WorldObjectPrimitive>()
+                    .map(WorldObjectPrimitive::placedObject)
             )
+
+            assertTrue(dynamicMetrics.relationChecks <= objects.size)
         }
     }
 
@@ -540,7 +545,7 @@ class WorldRenderPlanTest {
     }
 
     @Test
-    fun `single tile object still checks multi tile object relation`() {
+    fun `single tile objects follow the multi tile object behind them`() {
         val world = world(size = 12)
 
         val house = requireNotNull(
@@ -556,11 +561,20 @@ class WorldRenderPlanTest {
             projection = projection
         )
 
-        val tree = requireNotNull(
+        val treeInFront = requireNotNull(
             world.place(
                 Tree(),
                 7,
                 4
+            )
+        )
+
+        // Stands further back than the front of the house and still covers it.
+        val treeBeside = requireNotNull(
+            world.place(
+                Tree(),
+                6,
+                2
             )
         )
 
@@ -573,14 +587,15 @@ class WorldRenderPlanTest {
             metrics = metrics
         )
 
-        assertEquals(
-            1,
-            metrics.relationChecks
-        )
+        assertTrue(metrics.relationChecks <= 2)
 
         assertTrue(
             updated.orderedItems.indexOfObject(house) <
-                    updated.orderedItems.indexOfObject(tree)
+                    updated.orderedItems.indexOfObject(treeInFront)
+        )
+        assertTrue(
+            updated.orderedItems.indexOfObject(house) <
+                    updated.orderedItems.indexOfObject(treeBeside)
         )
     }
 

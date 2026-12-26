@@ -145,13 +145,15 @@ strata.debug.operations.performance.apply {
 }
 ```
 
-The live **Performance** overlay shows only current renderer statistics with a fixed set of rows. The separate **Performance History** panel is self-contained: its header shows the Recording/Stopped state with **Start**, **Stop**, and **Clear**, the retained sample count, a list of graphs, **Add graph**, and a history **Length** control. Each graph card selects its metric from the dropdown in its upper-right corner, can be removed while another graph remains, and shows current, average, minimum, and maximum values in the metric's unit. Up to six graphs can be shown; the list scrolls when it is taller than the available space. Its default position is on the left, above the Simulation rail, with room reserved for the Tool Rail, tool flyout, Debug Window, and live stats stack. The panel is placed on whole pixels so its bitmap text stays crisp, and it blocks pointer input to world tools underneath.
+The live **Performance** overlay shows only current renderer statistics with a fixed set of rows. The separate **Performance History** panel is self-contained: its header shows the Recording/Stopped state with **Start**, **Stop**, **Clear**, and **View recording**, independent live and recorded sample counts, a list of graphs, **Add graph**, and a live history **Length** control. Each graph card selects its metric from the dropdown in its upper-right corner, can be removed while another graph remains, and shows current, average, minimum, and maximum values in the metric's unit. Up to six graphs can be shown; the list scrolls when it is taller than the available space. Its default position is on the left, above the Simulation rail, with room reserved for the Tool Rail, tool flyout, Debug Window, and live stats stack. The panel is placed on whole pixels so its bitmap text stays crisp, and it blocks pointer input to world tools underneath.
 
 The Debug Window only toggles the panel through **Overlays → Performance history overlay**. **Overlays** also holds the shared **Overlay refresh** interval, and **Terminal logging** holds the terminal output settings.
 
-Both overlays, terminal logging, and history recording are independently disabled by default. Showing the panel does not start recording. Recording continues with either overlay hidden; stopping or hiding retains captured samples, and clearing does not change the recording state. `startHistoryRecording()`, `stopHistoryRecording()`, and `clearHistory()` remain available alongside the panel's buttons.
+Both overlays, terminal logging, and explicit history recording are independently disabled by default. Live history updates every rendered world frame even while the panel is hidden or recording is stopped. **Start** begins a fresh recording, replacing the previous session without resetting live history. **Stop** finalizes the complete recording while live history keeps rolling. Recording continues with either overlay hidden. **Clear** resets both histories; if recording is active, it continues as an empty session with its duration reset. `startHistoryRecording()`, `stopHistoryRecording()`, and `clearHistory()` remain available alongside the panel's buttons.
 
-Every recorded frame captures all `DebugPerformanceMetric` values on one shared, bounded timeline, so all graphs belong to the same recording session and switching a graph's metric shows that metric's own samples without mixing in the previous metric. Each metric has a `displayName`, a `DebugPerformanceUnit` (`MILLISECONDS`, `FRAMES_PER_SECOND`, or `COUNT`), a `label` such as `Frame time (ms)` or `Entities drawn (count)`, and `format(value)`. All values come from the existing `RenderStats` and frame time:
+Each rendered world frame samples all `DebugPerformanceMetric` values once, feeding both the fixed-size live buffer and, when active, an independently growing recording. Graph selection never affects capture. **View recording** is available after Stop when samples exist and switches the panel to **Recording Overview**. It shows the entire session from its first to last sample, total sample count, and duration (the sum of captured frame deltas, independent of simulation speed). Average, minimum, and maximum cover the full session; **Last** is the final sample. Graph selection and Add/Remove work in both views. **Back to live** returns to recent samples; Start or Clear also returns to live. Completed samples are accessible through `history.recordingData`, including `size`, `durationSeconds`, `isComplete`, `samples(metric)`, and `summary(metric)`.
+
+Each metric has a `displayName`, a `DebugPerformanceUnit` (`MILLISECONDS`, `FRAMES_PER_SECOND`, or `COUNT`), a `label` such as `Frame time (ms)` or `Entities drawn (count)`, and `format(value)`. All values come from the existing `RenderStats` and frame time:
 
 | Metric | Unit | Source |
 |---|---|---|
@@ -169,9 +171,11 @@ Every recorded frame captures all `DebugPerformanceMetric` values on one shared,
 
 `historyGraphMetrics` accepts one to six metrics, top to bottom; changing it never clears captured history. Graphs use a zero baseline and rounded upper bounds with headroom; small changes preserve the scale, spikes expand it immediately, and much smaller values let it shrink. Changing a graph's metric restarts its scale. Frame time and frame rate include subtle 60/30 FPS budget lines when they fit the visible range, and large counts use compact `k`/`M` axis labels. Pixel-width buckets retain chronological minima/maxima and endpoints, preserving spikes without changing recorded history. Empty history shows **No captured samples** at the same graph size.
 
-`overlayRefreshIntervalSeconds` defaults to `0.25f` and controls both overlays; history capture still runs every recorded frame. Clear, graph, metric, recording-state, history-capacity, and graph-size changes refresh a visible chart immediately. `terminalLoggingIntervalSeconds` defaults to `2f`. Both intervals must be finite and positive. `historyLength` defaults to 240, accepts 1–16,384 samples per metric, and retains the newest samples when resized.
+`overlayRefreshIntervalSeconds` defaults to `0.25f` and controls both overlays; history capture still runs every rendered world frame. Clear, graph, metric, recording-state, history-capacity, view, and graph-size changes refresh a visible chart immediately. A completed recording is only reprocessed when its view changes. `terminalLoggingIntervalSeconds` defaults to `2f`. Both intervals must be finite and positive. `historyLength` defaults to 240, accepts 1–16,384 live samples per metric, and retains the newest live samples when resized. It never truncates an active or completed recording.
 
 Terminal output records completed-world-render metrics and periodically writes a `StrataPerf` libGDX log entry. It reports frame time and FPS, world CPU render time, static and dynamic render-plan work, terrain/object/entity drawn and checked counts, previews, and draw calls. The most recent raw `RenderStats` is readable from `strata.view.renderStats`.
+
+To compare the rendering cost of two engine versions, use the reproducible [render benchmark](../engine/desktop/src/benchmark/README.md) instead of a running game.
 
 ## Visual diagnostics
 
@@ -231,7 +235,7 @@ All entity `show...` flags default to `false` and line width defaults to `1f`. `
 
 `worldInfo` provides tile coordinates, terrain IDs, overlay information, occupancy, missing-visual markers, and the world origin. All are disabled by default; label zoom and count limits default to `1.5f` and 256.
 
-`worldVisibility` hides renderer categories for diagnosis without changing world contents. Ground, overlays, placed objects, entities, and every overlay layer are visible by default. `showAll()` restores normal visibility.
+`worldVisibility` hides renderer categories for diagnosis without changing world contents. Ground, overlays, placed objects, entities, and every overlay layer are visible by default. `showAll()` restores normal visibility. Overlay layers hidden by the game through `World.setOverlayLayerVisible` stay hidden.
 
 `picking`, `renderOrder`, `culling`, and `camera` diagnostics default to no active visuals. Picking itself and both Picking child visuals default to disabled. Render-order mode defaults to `CALCULATED`, priority focus to `OFF`, selected priority to `0`, heatmap steps to `PER_TILE`, priority alpha to `0.2f`, and geometry line width to `2f`.
 
@@ -246,7 +250,7 @@ Selection and shape changes, leaving Build, hiding the Tool Rail, or disabling
 world picking cancel an unfinished path. Escape cancels a path before acting as
 a configured Debug Window shortcut. The separate rail **Path** tool is A*
 pathfinding, not path placement. Build uses the normal placement validator and
-ordered batch policy, skipping invalid origins. See the [Sandbox demo](../sandbox/README.md).
+ordered batch policy, skipping invalid origins. The [Sandbox demo](../sandbox/README.md) walks through both gestures.
 
 Paint and Delete share odd square brush sizes from 1 through 9. Both default to size 1, affected-area previews on, and tile borders off. Delete dragging defaults to enabled.
 

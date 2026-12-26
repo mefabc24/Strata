@@ -2,6 +2,11 @@ package com.mefabc24.strata.input
 
 import com.mefabc24.strata.camera.CameraControls
 
+/**
+ * Configures camera controls and world bindings of a scene.
+ *
+ * The settings are copied when setup ends and apply to all worlds.
+ */
 class ControlsSettings {
 
     val camera = CameraControls()

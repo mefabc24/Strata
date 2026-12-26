@@ -1,7 +1,7 @@
 # Sandbox placement demo
 
-Run `./gradlew :sandbox:run` with JDK 21 and the Sandbox assets installed (see
-[ASSETS.md](ASSETS.md)). The Tool Rail is visible on startup; Tab toggles it.
+Run `./gradlew :sandbox:run` with JDK 21. A fresh checkout shows placeholder
+artwork; [ASSETS.md](ASSETS.md) explains how to replace it. The Tool Rail is visible on startup; Tab toggles it.
 
 Right-click **Build** in the rail to select it and open its settings. Choose an
 existing one-tile object, such as **Flower1**, **Trunk1**, or **OakTree**, in

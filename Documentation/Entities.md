@@ -47,11 +47,15 @@ runtimeWolf.teleport(EntityPosition(10.5f, 9.5f))
 val removed = world.removeEntity(runtimeWolf)
 ```
 
-`face` changes direction immediately; active movement may change it again on the next update. `teleport` changes position and cancels the current route. `removeEntity` returns `false` when the wrapper is not in that world.
+`face` changes direction immediately; active movement may change it again on the next update. `teleport` changes position and cancels the current route. It accepts any position, while `world.teleportEntity(entity, position)` additionally checks that the target lies inside the world and returns `false` otherwise. `removeEntity` returns `false` when the wrapper is not in that world.
+
+Properties of the game entity can be changed at any time through `runtimeWolf.entity`. A stateful visual reads them in the next frame.
 
 `getEntities()` is a read-only live view, and `entityVersion` changes when entities are added or removed. Position/movement changes do not increment `entityVersion`.
 
-Strata updates movement with simulation time before `StrataGame.updateGame(simulationDelta)`. A game controller can therefore observe completed routes in its update and choose the next action. Pass `simulationDelta` to such controllers so pause and time scaling apply consistently. The Sandbox's Debug Spawn callback and `SandboxRoamingController` demonstrate this split: the Debug tool creates an entity, while the game controller decides when and where it roams.
+Strata updates movement with simulation time before `StrataGame.updateGame(simulationDelta)`. A game controller can therefore observe completed routes in its update and choose the next action. Pass `simulationDelta` to such controllers so pause and time scaling apply consistently. See [Building a Game](Building-a-Game.md#worker-movement) for a complete controller.
+
+An optional `factory` in the registration makes the type available in `strata.entities.spawnableEntries` and to the Spawn tool of the developer tools. Entities created with that tool are reported to `debug { tools { onEntitySpawned { ... } } }`, where a game can hand them to its controllers. While a developer tool holds an entity, `strata.debug.isEntityHeld(entity)` is `true`, and controllers should leave it alone.
 
 ## Identity and ownership
 

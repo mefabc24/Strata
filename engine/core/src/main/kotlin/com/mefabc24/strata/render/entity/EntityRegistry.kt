@@ -6,7 +6,9 @@ import com.mefabc24.strata.assets.StrataAssets
 import com.mefabc24.strata.render.sprite.AlphaMask
 import com.mefabc24.strata.render.sprite.alphaMaskFromClasspath
 import com.mefabc24.strata.render.sprite.alphaMasksFromSpriteSheetClasspath
+import com.mefabc24.strata.render.sprite.SpriteSettingsByState
 import com.mefabc24.strata.render.sprite.SpriteSource
+import com.mefabc24.strata.render.sprite.SpriteStateSettings
 import com.mefabc24.strata.render.sprite.SpriteAlphaMaskCache
 import com.mefabc24.strata.render.sprite.PreparedVisualDefinition
 import com.mefabc24.strata.render.sprite.ResolvedVisual
@@ -29,11 +31,17 @@ class EntitySpriteSettings {
      */
     var renderPriority: Int = 0
 
+    /** Horizontal offset from the ground anchor in world units. */
     var offsetX: Float = 0f
+    /** Vertical offset from the ground anchor in world units, upwards. */
     var offsetY: Float = 0f
+    /** Width in world units before [scale], or null for the width of the image in pixels. */
     var width: Float? = null
+    /** Height in world units before [scale], or null to keep the aspect ratio. */
     var height: Float? = null
+    /** Factor applied to the resulting width and height. */
     var scale: Float = 1f
+    /** Direction shown where no runtime entity exists, such as in spawn previews. */
     var representativeDirection: EntityDirection? = null
 
     internal fun validate() {
@@ -50,6 +58,9 @@ class EntitySpriteSettings {
             "Entity sprite scale must be finite and positive."
         }
     }
+
+    internal fun toStateDefaults() =
+        SpriteStateSettings(offsetX, offsetY, width, height, scale)
 }
 
 /** One registered entity type and its prepared visual metadata. */
@@ -59,6 +70,7 @@ class EntityEntry internal constructor(
     internal val definition: VisualDefinition<WorldEntity, EntitySpriteDefinition>,
     private val factory: (() -> Entity)?,
     internal val settings: EntitySpriteSettings,
+    internal val spriteSettings: SpriteSettingsByState,
     private val representativeState: VisualStateId? = null
 ) {
     internal val sources = definition.sources().flatMap(EntitySpriteDefinition::sources)
@@ -406,6 +418,8 @@ class EntityRegistry internal constructor(
      * All state assets are queued during setup. The resolver runs at runtime
      * and receives both the engine-owned entity and the typed game entity.
      * States use local playback by default, restarting when the state changes.
+     * The settings in [configure] apply to every state that does not override
+     * them.
      */
     fun <T : Entity> registerStateful(
         type: KClass<T>,
@@ -447,7 +461,8 @@ class EntityRegistry internal constructor(
             ),
             factory = factory,
             configure = configure,
-            representativeState = built.representativeState
+            representativeState = built.representativeState,
+            stateSettings = built.settings
         )
     }
 
@@ -477,31 +492,31 @@ class EntityRegistry internal constructor(
         registrations.values.forEach { entry ->
             if (entry.isPrepared) return@forEach
 
-            val settings = entry.settings
-            val visualsBySource = entry.sources.associateWith { source ->
+            val spritesBySource = entry.sources.associateWith { source ->
                 val sprite = source.prepare(regionFor, atlasFor)
                 val masks = alphaMaskCache.masksFor(source, preparedAtlasMasks)
                 require(masks.size == sprite.frameCount) {
                     "Entity animation alpha-mask count must match its frame count."
                 }
-                EntityVisual(
-                    sprite = sprite,
-                    alphaMasks = masks,
-                    offsetX = settings.offsetX,
-                    offsetY = settings.offsetY,
-                    width = settings.width,
-                    height = settings.height,
-                    scale = settings.scale
-                )
+                sprite to masks
             }
-            entry.prepare(
-                definition = entry.definition.prepare { entitySprites ->
-                    entitySprites.prepare(visualsBySource::getValue)
-                },
-                sprites = entry.definition.sources().map { entitySprites ->
-                    entitySprites.prepare(visualsBySource::getValue)
-                }
-            )
+            val preparedSprites = mutableListOf<PreparedEntitySprites>()
+            val definition = entry.definition.prepareStates { state, entitySprites ->
+                val settings = entry.spriteSettings[state]
+                entitySprites.prepare { source ->
+                    val (sprite, masks) = spritesBySource.getValue(source)
+                    EntityVisual(
+                        sprite = sprite,
+                        alphaMasks = masks,
+                        offsetX = settings.offsetX,
+                        offsetY = settings.offsetY,
+                        width = settings.width,
+                        height = settings.height,
+                        scale = settings.scale
+                    )
+                }.also(preparedSprites::add)
+            }
+            entry.prepare(definition, preparedSprites)
         }
     }
 
@@ -544,7 +559,8 @@ class EntityRegistry internal constructor(
         definition: VisualDefinition<WorldEntity, EntitySpriteDefinition>,
         factory: (() -> T)?,
         configure: EntitySpriteSettings.() -> Unit,
-        representativeState: VisualStateId? = null
+        representativeState: VisualStateId? = null,
+        stateSettings: Map<VisualStateId, SpriteStateSettings.() -> Unit> = emptyMap()
     ) {
         check(registrationOpen) {
             "Entity registry registration is already closed."
@@ -555,6 +571,10 @@ class EntityRegistry internal constructor(
 
         val settings = EntitySpriteSettings().apply(configure)
         settings.validate()
+        val spriteSettings = SpriteSettingsByState(
+            defaults = settings.toStateDefaults(),
+            overrides = stateSettings
+        )
         val sources = definition.sources().flatMap(EntitySpriteDefinition::sources)
         sources.flatMap(SpriteSource::texturePaths).distinct().forEach(queueTexture)
         sources.flatMap(SpriteSource::atlasPaths).distinct().forEach(queueAtlas)
@@ -563,6 +583,7 @@ class EntityRegistry internal constructor(
             definition = definition,
             factory = factory,
             settings = settings,
+            spriteSettings = spriteSettings,
             representativeState = representativeState
         )
     }

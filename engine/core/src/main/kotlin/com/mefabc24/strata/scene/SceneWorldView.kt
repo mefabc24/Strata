@@ -42,7 +42,8 @@ internal data class SceneWorldViewSpec(
     val debugGridSettings: DebugGridSettings,
     val debugObjectSettings: DebugObjectSettings,
     val debugEntitySettings: DebugEntitySettings,
-    val debugSettings: DebugSettings? = null
+    val debugSettings: DebugSettings? = null,
+    val pointerOverUi: () -> Boolean = { false }
 )
 
 internal interface SceneWorldView {
@@ -89,7 +90,7 @@ internal object DefaultSceneWorldViewFactory : SceneWorldViewFactory {
                 debugObjectSettings = spec.debugObjectSettings,
                 debugEntitySettings = spec.debugEntitySettings,
                 debugSettings = spec.debugSettings
-            )
+            ).also { it.pointerOverUi = spec.pointerOverUi }
         )
     }
 }

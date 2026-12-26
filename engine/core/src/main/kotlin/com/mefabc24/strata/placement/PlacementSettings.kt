@@ -113,20 +113,40 @@ class PlacementPreviewSettings {
 /**
  * Configures the optional placement controller owned by a scene.
  *
- * Settings are captured when scene setup completes. The validator supplements
- * the world's geometric placement rules and cannot override them.
+ * Settings are captured when scene setup completes. [validator] and
+ * [rejectionFor] supplement the world's geometric placement rules and cannot
+ * override them. A placement needs the approval of both.
  */
 class PlacementSettings {
     val preview = PlacementPreviewSettings()
 
     private var placementValidator: PlacementValidator = { _, _ -> true }
+    private var rejectionResolver: PlacementRejectionResolver = { _, _ -> null }
 
     fun preview(configure: PlacementPreviewSettings.() -> Unit) {
         preview.apply(configure)
     }
 
+    /** Allows a placement only if [validate] returns true. */
     fun validator(validate: PlacementValidator) {
         placementValidator = validate
+    }
+
+    /**
+     * Rejects a placement if [resolve] returns a reason, and allows it for null.
+     *
+     * The reason is reported by every [PlacementDiagnostic] of the controller.
+     * Previews are validated on every update, so [resolve] should be cheap and
+     * must not change the game.
+     *
+     * [resolve] is the last check of a position, so null always means that the
+     * position is accepted. A preview or placement of several positions asks
+     * once for each distinct position that passed the other checks, in order
+     * and before the call returns. Rules can rely on this to limit a whole
+     * batch, for example to an available budget.
+     */
+    fun rejectionFor(resolve: PlacementRejectionResolver) {
+        rejectionResolver = resolve
     }
 
     internal fun createController(world: World): PlacementController {
@@ -136,7 +156,8 @@ class PlacementSettings {
             previewBoundsPolicy = preview.objects.boundsPolicy,
             placementValidator = placementValidator,
             previewEnabled = preview.objects.enabled,
-            entityPreviewSettings = preview.entities.copy()
+            entityPreviewSettings = preview.entities.copy(),
+            rejectionFor = rejectionResolver
         )
     }
 
@@ -151,6 +172,7 @@ class PlacementSettings {
             copy.preview.entities.validColor = previewCopy.entities.validColor
             copy.preview.entities.invalidColor = previewCopy.entities.invalidColor
             copy.placementValidator = placementValidator
+            copy.rejectionResolver = rejectionResolver
         }
     }
 }

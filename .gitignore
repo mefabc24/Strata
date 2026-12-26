@@ -42,4 +42,6 @@ bin/
 .DS_Store
 
 ### Assets ###
+# Local artwork that must not be redistributed. The packed terrain atlas and
+# sandbox.atlas are tracked nevertheless.
 sandbox/src/main/resources/

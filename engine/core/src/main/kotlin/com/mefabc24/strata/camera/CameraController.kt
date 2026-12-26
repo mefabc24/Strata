@@ -39,6 +39,13 @@ enum class ZoomMode {
     WORLD_BASED
 }
 
+/**
+ * Moves and zooms the camera of one world view within its bounds.
+ *
+ * Every registered world has its own controller, available through
+ * `strata.view.cameraController`. Speeds, limits and [controls] can be changed at
+ * runtime.
+ */
 class CameraController(
     private val camera: OrthographicCamera,
     settings: CameraSettings,

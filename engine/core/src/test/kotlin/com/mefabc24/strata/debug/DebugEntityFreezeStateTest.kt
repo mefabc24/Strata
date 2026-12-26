@@ -136,6 +136,31 @@ class DebugEntityFreezeStateTest {
         assertEquals("walk-south-east", held)
     }
 
+    @Test
+    fun `removed entities are forgotten while active ones keep their state`() {
+        val world = world()
+        val active = world.addEntity(TestEntity, EntityPosition(0.5f, 0.5f))
+        val removed = world.addEntity(TestEntity, EntityPosition(1.5f, 0.5f))
+        val state = DebugEntityFreezeState()
+        for (entity in listOf(active, removed)) {
+            state.setFrozen(entity, true)
+            state.setPathfindingHeld(entity, true)
+            state.resolveAnimation(entity, 2f, true) { it }
+        }
+
+        world.removeEntity(removed)
+        state.retain(world.getEntities())
+
+        assertTrue(state.isFrozen(active))
+        assertEquals(2f, state.resolveAnimation(active, 5f, true) { it })
+        assertFalse(state.isFrozen(removed))
+        assertFalse(state.isHeld(removed))
+        assertEquals(5f, state.resolveAnimation(removed, 5f, true) { it })
+
+        state.setFrozen(active, false)
+        assertTrue(state.isHeld(active))
+    }
+
     private fun world() = World(5, 5) { _, _ -> TestTile }
 
     private data object TestTile : Tile

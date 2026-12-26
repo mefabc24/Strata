@@ -2,6 +2,7 @@ package com.mefabc24.strata.render.entity
 
 import com.mefabc24.strata.render.sprite.SpriteDefinitionBuilder
 import com.mefabc24.strata.render.sprite.SpriteSource
+import com.mefabc24.strata.render.sprite.SpriteStateSettings
 import com.mefabc24.strata.render.sprite.VisualPlayback
 import com.mefabc24.strata.render.sprite.VisualStateDefinition
 import com.mefabc24.strata.render.sprite.VisualStateId
@@ -173,7 +174,8 @@ internal data class BuiltEntityStatefulVisual(
             VisualStateId,
             VisualStateDefinition<EntitySpriteDefinition>
             >,
-    val representativeState: VisualStateId
+    val representativeState: VisualStateId,
+    val settings: Map<VisualStateId, SpriteStateSettings.() -> Unit>
 )
 
 /** Defines game states whose direction is selected separately at runtime. */
@@ -183,6 +185,9 @@ class EntityStatefulVisualBuilder internal constructor(
 ) {
     private val states =
         linkedMapOf<VisualStateId, VisualStateDefinition<EntitySpriteDefinition>>()
+
+    private val settings =
+        mutableMapOf<VisualStateId, SpriteStateSettings.() -> Unit>()
 
     private var representativeState: VisualStateId? = null
 
@@ -197,6 +202,22 @@ class EntityStatefulVisualBuilder internal constructor(
             EntitySpriteDefinitionBuilder(resolvePath).apply(configure).buildEntity(),
             playback
         )
+    }
+
+    /**
+     * Defines one game-owned state with its own sprite placement and size.
+     *
+     * [settings] starts with the values configured for the entity type and
+     * changes only what it assigns. It applies to every direction of the state.
+     */
+    fun state(
+        id: VisualStateId,
+        playback: VisualPlayback = defaultPlayback,
+        settings: SpriteStateSettings.() -> Unit,
+        configure: EntitySpriteDefinitionBuilder.() -> Unit
+    ) {
+        state(id, playback, configure)
+        this.settings[id] = settings
     }
 
     /**
@@ -221,7 +242,8 @@ class EntityStatefulVisualBuilder internal constructor(
 
         return BuiltEntityStatefulVisual(
             states = states.toMap(),
-            representativeState = representative
+            representativeState = representative,
+            settings = settings
         )
     }
 }

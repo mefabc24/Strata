@@ -2,34 +2,29 @@
 
 This chapter builds the smallest desktop application that displays a Strata world.
 
-## Requirements and modules
+## Requirements
 
-The current build uses JDK 21, Kotlin 2.4.0, Gradle 9.6.0, and libGDX 1.14.2. The repository contains four Gradle modules:
+- JDK 21 for compiling and running
+- Kotlin 2.4.0
+- Gradle; the repository itself uses 9.6.0
 
-| Module | Purpose |
-| --- | --- |
-| `engine:core` | The platform-independent Strata API and libGDX core dependency |
-| `engine:desktop` | The LWJGL3 backend and `DesktopLauncher` |
-| `engine:tools` | Build-time texture-atlas packing; it is not a runtime dependency |
-| `sandbox` | A runnable example game using the other modules |
+libGDX 1.14.2 and the Kotlin standard library arrive as transitive dependencies.
 
-There is no configured remote artifact repository. During development, consume Strata from a source checkout with a composite build, or publish the `0.1.0-SNAPSHOT` publications to Maven Local.
+## Install Strata
 
-For a composite build, place the Strata checkout next to the game and add it to the game's `settings.gradle.kts`:
+Strata has no remote artifact repository. A game consumes a local checkout, either directly or through artifacts published on the same machine.
 
-```kotlin
-pluginManagement {
-    repositories {
-        gradlePluginPortal()
-        mavenCentral()
-    }
-}
+| Artifact | Purpose | Brings along |
+| --- | --- | --- |
+| `com.mefabc24.strata:core` | The platform-independent engine | libGDX core |
+| `com.mefabc24.strata:desktop` | `DesktopLauncher` | `core`, the LWJGL3 backend, and desktop natives |
+| `com.mefabc24.strata:tools` | Build-time atlas packing; see [its README](../engine/tools/README.md) | libGDX tools |
 
-rootProject.name = "MyGame"
-includeBuild("../Strata")
-```
+The version in this guide is the one declared in `engine/*/build.gradle.kts`. All three modules share it.
 
-Then use the module coordinates that the included build contributes:
+### Build script of the game
+
+Both ways use the same `build.gradle.kts`:
 
 ```kotlin
 plugins {
@@ -38,12 +33,18 @@ plugins {
 }
 
 repositories {
+    // Only needed for published artifacts, not for a composite build.
+    mavenLocal {
+        content { includeGroup("com.mefabc24.strata") }
+    }
     mavenCentral()
 }
 
+val strataVersion = "0.2.0"
+
 dependencies {
-    implementation("com.mefabc24.strata:core:0.1.0-SNAPSHOT")
-    implementation("com.mefabc24.strata:desktop:0.1.0-SNAPSHOT")
+    implementation("com.mefabc24.strata:core:$strataVersion")
+    implementation("com.mefabc24.strata:desktop:$strataVersion")
 }
 
 kotlin {
@@ -55,7 +56,33 @@ application {
 }
 ```
 
-Alternatively, run `./gradlew :engine:core:publishToMavenLocal :engine:desktop:publishToMavenLocal` in Strata, add `mavenLocal()` before `mavenCentral()` in the game, and use the same dependencies. Re-publish after changing the engine. The Sandbox instead uses direct `project(":engine:core")` and `project(":engine:desktop")` dependencies because it lives in this repository.
+### Option A: composite build
+
+Use this while you follow the development of Strata. Gradle builds the engine together with the game, so changes in the checkout apply immediately and nothing has to be published. Place the checkout next to the game and use this `settings.gradle.kts`:
+
+```kotlin
+plugins {
+    // Downloads JDK 21 if it is not installed.
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
+rootProject.name = "MyGame"
+includeBuild("../Strata")
+```
+
+Gradle replaces the `com.mefabc24.strata` dependencies with the modules of the checkout. The requested version is ignored.
+
+### Option B: Maven Local
+
+Publish the engine from the Strata checkout:
+
+```text
+./gradlew publishToMavenLocal
+```
+
+This publishes `core`, `desktop`, and `tools` including their sources. The game uses the same `settings.gradle.kts` without `includeBuild`.
+
+The version does not change with every commit. An artifact in Maven Local contains the state of the checkout at the time it was published, and may lack functionality described here even though its version matches. Publish again after updating the checkout. "Unresolved reference" errors for a documented function usually mean that the artifact is older than the documentation.
 
 ## Resources
 
@@ -72,9 +99,13 @@ src/main/
         └── grass.png
 ```
 
+`grass.png` is a tile image of the game. The example below expects 64×64 pixels: a 64×32 diamond as the top face, and 32 pixels for the front sides below it. For flat art that consists only of the 64×32 diamond, set the tile `height` to `32f`. See [Rendering](Rendering.md#tile-geometry).
+
 `terrainDirectory = "tiles"` makes the file registration `"grass.png"` resolve to `tiles/grass.png`. Object and entity file sources work the same way with their own base directories. Atlas paths are scene-level classpath paths and do not receive a registry directory prefix.
 
 ## A complete minimal game
+
+`MinimalGame.kt`:
 
 ```kotlin
 package example
@@ -142,7 +173,7 @@ class MinimalGame : StrataGame() {
 
 `World` stores game-owned `Tile` values. `terrainFor` translates each tile into the registered `TerrainId` used by rendering. It runs while terrain is rendered, so every ground and overlay tile that may appear must map to a registered terrain ID.
 
-Launch it through the desktop backend:
+`Main.kt` launches it through the desktop backend:
 
 ```kotlin
 package example
@@ -160,6 +191,8 @@ fun main() {
 }
 ```
 
+Start it with `./gradlew run`. Move the camera with WASD or the middle mouse button, and zoom with the wheel.
+
 `DesktopSettings` defaults to the values above except for the title, whose default is `"Strata Engine"`. A foreground FPS of `0` is accepted by the backend configuration.
 
 ## What happens at startup
@@ -168,4 +201,4 @@ Construction configures the game, `DesktopLauncher` creates `StrataEngine`, and 
 
 Strata updates active entity movement, the selected view, placement previews, and visible UI before calling the game hooks. Override `updateGame(simulationDelta)` for game progression and `updateRealTime(realDelta)` for other work that must continue while paused. Resize and disposal are forwarded automatically. Custom resources that Strata does not own, such as a supplied UI `Skin`, belong in `disposeGame()`.
 
-Continue with [Architecture](Architecture.md) for ownership and lifecycle, [Screens and multiple worlds](Screens-and-Worlds.md) for navigation, then [Configuration](Configuration.md) for all setup blocks.
+Continue with [Architecture](Architecture.md) for ownership and lifecycle, or extend the example step by step in [Building a Game](Building-a-Game.md). [Configuration](Configuration.md) lists all setup blocks.

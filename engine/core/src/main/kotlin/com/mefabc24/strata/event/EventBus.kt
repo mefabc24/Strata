@@ -5,7 +5,9 @@ import kotlin.reflect.KClass
 /**
  * Dispatches typed events synchronously to registered listeners.
  *
- * Listeners are invoked in registration order.
+ * Listeners are invoked in registration order on the calling thread. An
+ * exception in a listener reaches the publisher and skips the remaining
+ * listeners. Changes to subscriptions during a call apply to the next event.
  */
 class EventBus {
 
@@ -14,7 +16,11 @@ class EventBus {
     private val observers = mutableListOf<(Any) -> Unit>()
 
     /**
-     * Registers a listener for the given event type.
+     * Registers a listener for events whose class is exactly [T].
+     *
+     * Instances of subclasses of [T] are not delivered. The listener stays
+     * registered until [EventSubscription.unsubscribe] is called, so keep the
+     * result when the listener does not live as long as this bus.
      */
     inline fun <reified T : Any> subscribe(
         noinline listener: (T) -> Unit
@@ -48,7 +54,9 @@ class EventBus {
     }
 
     /**
-     * Removes all registered listeners.
+     * Removes all listeners and observers, regardless of who registered them.
+     *
+     * On the bus of a scene this includes the observer of the developer tools.
      */
     fun clear() {
         listeners.clear()
@@ -102,7 +110,7 @@ class EventSubscription internal constructor(
     private var active = true
 
     /**
-     * Removes the associated event listener.
+     * Removes the associated event listener. Further calls have no effect.
      */
     fun unsubscribe() {
         if (!active) return

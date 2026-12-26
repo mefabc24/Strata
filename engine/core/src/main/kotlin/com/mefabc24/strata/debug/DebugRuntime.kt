@@ -21,6 +21,7 @@ import com.mefabc24.strata.debug.tools.DebugRemovalKind
 import com.mefabc24.strata.debug.tools.DebugWorldRemover
 import com.mefabc24.strata.debug.ui.DebugPanel
 import com.mefabc24.strata.debug.ui.DebugNotificationOverlay
+import com.mefabc24.strata.debug.ui.gameExplanation
 import com.mefabc24.strata.iso.EntityPickingMode
 import com.mefabc24.strata.iso.IsoWorldView
 import com.mefabc24.strata.iso.ObjectPickingMode
@@ -280,7 +281,10 @@ internal class DebugRuntime(
                 )
             } else {
                 settings.notify(
-                    DebugActionMessages.placementRejected(diagnostic?.reason),
+                    DebugActionMessages.placementRejected(
+                        diagnostic?.reason,
+                        diagnostic?.gameExplanation()
+                    ),
                     DebugNotificationSeverity.WARNING
                 )
             }
@@ -398,6 +402,7 @@ internal class DebugRuntime(
 
         if (
             view.pickingAvailable &&
+            !view.pointerOverUi() &&
             (pickingEnabled || settings.needsHoveredVisualizationTarget())
         ) {
             val screenX = Gdx.input.x.toFloat()
@@ -412,13 +417,15 @@ internal class DebugRuntime(
                 null
             }
             settings.worldState.picking = picking.takeIf { pickingEnabled }
-            settings.worldState.pickingSelection.refresh(
-                view::refreshPickedTarget
-            )
         } else {
             settings.worldState.cursorWorld = null
             settings.worldState.picking = null
             settings.worldState.hoveredTarget = null
+        }
+        if (view.pickingAvailable && pickingEnabled) {
+            settings.worldState.pickingSelection.refresh(
+                view::refreshPickedTarget
+            )
         }
         panel.update(delta)
         ui.update(delta)

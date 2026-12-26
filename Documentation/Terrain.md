@@ -30,7 +30,7 @@ registrations {
 }
 ```
 
-The Sandbox uses atlas equivalents:
+Regions of a texture atlas are registered in the same way:
 
 ```kotlin
 registerAtlas(
@@ -40,9 +40,9 @@ registerAtlas(
 )
 
 registerAnimatedAtlas(
-    TerrainType.BUSH_ANIMATED,
+    TerrainType.WATER,
     atlas = "atlas/tiles.atlas",
-    region = "bush-animated",
+    region = "water",
     frameDuration = 0.2f
 )
 ```
@@ -95,6 +95,8 @@ world.terrain.fill(10..14, 3..6) { x, y ->
 }
 ```
 
+Every write is visible in the next frame. Mutable tile data works too: `terrainFor` and the state resolver run while terrain is drawn, so changing a property of a tile changes its sprite. There is no version counter or event for terrain changes.
+
 `setTile` requires an in-world position. `fill` requires non-empty ranges fully inside the world; it creates all replacements before changing any cell.
 
 ## Overlay layers
@@ -115,6 +117,29 @@ world.setOverlayTile("roads", 4, 6, null) // Clear the cell.
 Layer IDs must be non-blank and unique. Layers render in insertion order after the ground sprite for each cell. There is currently no public remove/reorder operation. Unknown layer IDs and out-of-world writes fail; out-of-world reads return `null` after the layer ID is validated.
 
 `overlayLayerIds` is a snapshot in render order. `forEachOverlayTile` reports every cell, including empty cells as `null`.
+
+### Show and hide layers
+
+```kotlin
+world.setOverlayLayerVisible("roads", false)
+val shown = world.isOverlayLayerVisible("roads")
+```
+
+A hidden layer keeps its tiles and its place in the render order, and it can still be edited and read. Layers are visible when they are added. Visibility belongs to the `World`, so it applies to the layer as a whole and not to single cells. Switching it is cheap; do not clear and refill a layer to hide it.
+
+The Debug UI has separate visibility settings for diagnosis; a layer is drawn only while both show it, and neither changes the other. `isOverlayLayerVisible` reports only the setting of the game.
+
+Typical uses are optional information, such as a fertility or range layer that is shown while a tool is active.
+
+## Tile factories
+
+All terrain registrations accept an optional `factory` that creates a tile of this type:
+
+```kotlin
+register(TerrainType.GRASS, "grass.png") { GameTile(TerrainType.GRASS) }
+```
+
+Entries with a factory appear in `strata.terrain.paintableEntries` and create tiles through `createTile()`. The Paint tool of the [developer tools](Debugging.md#tools) offers only these entries, and a map editor of a game can use them as well.
 
 ## Runtime registry access
 

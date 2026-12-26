@@ -1,5 +1,13 @@
 # Troubleshooting
 
+## A documented function does not exist
+
+**Symptom:** The game does not compile because of an unresolved reference to an engine function from this guide.
+
+**Likely cause:** The artifact in Maven Local was published from an older checkout with the same version, or an extension function is not imported.
+
+**Fix:** Publish the current checkout again or use a composite build; see [Getting Started](Getting-Started.md#install-strata). Extensions such as `findPath`, `isOccupied`, and `neighbors` need their own import.
+
 ## An asset cannot be loaded
 
 **Symptom:** Scene creation fails while loading or preparing a registered visual or sound.
@@ -118,7 +126,7 @@
 
 **Likely cause:** Placement is disabled, `selectedFactory` is `null`, `placement {}` was omitted, or occupancy/custom validation rejects the origin.
 
-**Fix:** Configure placement before scene creation, attach a world, assign a factory, and enable the controller. Check `world.canPlace` and the custom validator separately.
+**Fix:** Configure placement before scene creation, activate a world, assign a factory, and enable the controller. Then read `lastPlacementDiagnostics` after the call, or `currentDiagnostic` while hovering; they name the failed check. If they are empty, placement is disabled or has no factory. Factories are selected per world, so select one again after activating another world.
 
 ## A drag preview remains on screen
 
@@ -126,7 +134,7 @@
 
 **Likely cause:** Game-side drag policy called `previewAt` without later calling `clearPreviewPositions`.
 
-**Fix:** Clear explicit preview mode in every finish/cancel/tool-change path. The Sandbox controller does this in `finally`/cancel logic.
+**Fix:** Clear explicit preview mode in every finish/cancel/tool-change path. The [drag tool example](Placement.md#explicit-and-drag-previews) does this in `cancel()`, which `finish()` also calls.
 
 ## A drag gets stuck at the world edge
 
@@ -175,6 +183,30 @@
 **Likely cause:** The actor does not consume input, it sits in empty root space, or its panel has `blocksInput = false`.
 
 **Fix:** Put interactive areas inside a blocking `StrataPanel` or add a Scene2D listener that consumes the event. UI processors already have priority over world input.
+
+## Clicks do not reach the game
+
+**Symptom:** A world binding never runs, or only sometimes.
+
+**Likely cause:** Blocking UI covers the position, a tool of the Tool Rail is selected and consumes the click, an earlier binding or custom processor returned `true`, or no world is active.
+
+**Fix:** Deselect the developer tool, check the [event order](Input-and-Picking.md), and return `true` only from actions that handled the event.
+
+## World-anchored UI appears at the wrong position
+
+**Symptom:** A label is mirrored vertically, lags behind the camera, or sticks to a corner.
+
+**Likely cause:** Screen coordinates were used as stage coordinates, the position is not updated in every frame, or the actor is inside a layout that sets its position.
+
+**Fix:** Convert with `worldToScreen` and then `stage.screenToStageCoordinates`, update in `updateRealTime`, and add the actor directly to `stage`. See [World-anchored UI](UI.md#world-anchored-ui).
+
+## The camera moves while typing
+
+**Symptom:** WASD in a text field also moves the camera.
+
+**Likely cause:** Camera movement polls the keyboard and does not depend on UI focus.
+
+**Fix:** Set `strata.view.cameraController.controls.keyboardMovementEnabled = false` while a text field has focus, or configure other keys in `controls { camera { ... } }`.
 
 ## `maxZoom` seems ignored
 

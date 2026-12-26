@@ -82,7 +82,14 @@ enum class EntityPickingMode {
 }
 
 /**
- * Manages the camera and viewport for an isometric world.
+ * Manages the camera, projection, picking and rendering of one world.
+ *
+ * Strata creates a view for every registered world. Games use the active one
+ * through `strata.view`.
+ *
+ * Screen positions have their origin at the top left with Y down, like
+ * [com.badlogic.gdx.Input]. World positions have Y up. Hover and picking follow
+ * the current camera and the sprites of the current frame.
  */
 @Suppress("unused")
 class IsoWorldView(
@@ -131,16 +138,30 @@ class IsoWorldView(
             renderingConfig.tileGeometry.height
         }
 
+    /** Camera of this view. Move it through [cameraController] to respect bounds. */
     val camera = OrthographicCamera()
 
     private val projection = IsoProjection(
         geometry = renderingConfig.tileGeometry
     )
 
+    /**
+     * World tile under the pointer, updated once per [update].
+     *
+     * Null outside the world, while the window is minimized, and while the
+     * pointer is over blocking UI of the owning scene.
+     */
     var hoveredTile: TilePosition? = null
         private set
 
-    internal var hoveredGridPosition: TilePosition? = null
+    /**
+     * Logical grid position under the pointer, updated once per [update].
+     *
+     * Unlike [hoveredTile] it can lie outside the world. It is null while the
+     * window is minimized and while the pointer is over blocking UI of the
+     * owning scene.
+     */
+    var hoveredGridPosition: TilePosition? = null
         private set
 
     private var viewportValid =
@@ -149,6 +170,16 @@ class IsoWorldView(
     internal val pickingAvailable: Boolean
         get() = viewportValid &&
             Gdx.graphics.width > 0 && Gdx.graphics.height > 0
+
+    /** Reused by projections, which all run on the rendering thread. */
+    private val projectedPoint = Vector3()
+
+    /** Reports whether UI of the owning scene covers the pointer. */
+    internal var pointerOverUi: () -> Boolean = { false }
+        set(value) {
+            field = value
+            worldInputProcessor.pointerOverUi = value
+        }
 
     private var requestedWorldInputEnabled = true
 
@@ -289,6 +320,7 @@ class IsoWorldView(
         bounds = zoomBounds
     )
 
+    /** Movement, zoom and live camera controls of this view. */
     val cameraController = CameraController(
         camera = camera,
         settings = cameraConfig,
@@ -310,12 +342,7 @@ class IsoWorldView(
         world = world,
         visualFor = objectVisualFor,
         animationTime = { animationTime },
-        orderedObjects = {
-            worldRenderer.currentRenderPlan(world)
-                .mapNotNull { primitive ->
-                    (primitive as? WorldObjectPrimitive)?.placedObject
-                }
-        },
+        orderedObjects = { worldRenderer.currentObjectOrder(world) },
         objectSettings = renderingConfig.objects,
         resolvedVisualFor = resolvedObjectVisualFor
     )
@@ -327,7 +354,7 @@ class IsoWorldView(
         visualFor = entityVisualFor,
         animationTime = { animationTime },
         orderedEntities = {
-            worldRenderer.currentRenderPlan(world)
+            worldRenderer.currentVisualOrder(world)
                 .mapNotNull { primitive ->
                     (primitive as? WorldEntityPrimitive)?.worldEntity
                 }
@@ -409,7 +436,7 @@ class IsoWorldView(
         cameraController.update(realDelta)
 
         syncWorldInputAvailability()
-        if (pickingAvailable) {
+        if (pickingAvailable && !pointerOverUi()) {
             hoveredGridPosition = tilePicker.pickGrid(
                 Gdx.input.x.toFloat(),
                 Gdx.input.y.toFloat()
@@ -646,7 +673,7 @@ class IsoWorldView(
         val entityResult = entityPicker.diagnose(screenX, screenY)
         val picked = pickingTarget(
             frontmostPickedSprite(
-                worldRenderer.currentRenderPlan(world),
+                worldRenderer.currentVisualOrder(world),
                 objectResult,
                 entityResult
             ),
@@ -655,50 +682,151 @@ class IsoWorldView(
         return PickingDebugSnapshot(objectResult, entityResult, picked)
     }
 
-    /** Projects screen coordinates into the renderer's world plane. */
-    fun screenToWorld(screenX: Float, screenY: Float): Vector2 {
+    /**
+     * Projects screen coordinates onto the world plane.
+     *
+     * Screen coordinates are window coordinates as reported by `Gdx.input`:
+     * the origin is the top left corner and Y grows downwards. World
+     * coordinates are the units sprites are drawn in, and Y grows upwards.
+     *
+     * The returned vector is new and owned by the caller.
+     */
+    fun screenToWorld(screenX: Float, screenY: Float): Vector2 =
+        screenToWorld(screenX, screenY, Vector2())
+
+    /** Projects screen coordinates like [screenToWorld] and stores them in [result]. */
+    fun screenToWorld(
+        screenX: Float,
+        screenY: Float,
+        result: Vector2
+    ): Vector2 {
         check(pickingAvailable) {
             "Screen projection is unavailable while the viewport is invalid."
         }
-        val point = camera.unproject(Vector3(screenX, screenY, 0f))
-        return Vector2(point.x, point.y)
+        val point = camera.unproject(projectedPoint.set(screenX, screenY, 0f))
+        return result.set(point.x, point.y)
     }
 
-    /** Projects a world-plane position into current screen coordinates. */
-    internal fun worldToScreen(world: Vector2): Vector2 {
-        val point = camera.project(Vector3(world.x, world.y, 0f))
-        return Vector2(point.x, point.y)
+    /**
+     * Projects a world-plane position onto the screen, as the inverse of
+     * [screenToWorld].
+     *
+     * The result uses the current camera. It is only valid until the camera
+     * moves, zooms or is resized, so anchored UI has to project again every
+     * frame. The position may lie outside the window. While the window is
+     * minimized the result has no meaning, but this function does not fail.
+     *
+     * Use `Stage.screenToStageCoordinates` to position Scene2D actors.
+     *
+     * [result] is overwritten and returned. It may be the same vector as
+     * [world]. Pass a reused vector to avoid allocations.
+     */
+    fun worldToScreen(world: Vector2, result: Vector2 = Vector2()): Vector2 {
+        val point = camera.project(projectedPoint.set(world.x, world.y, 0f))
+        return result.set(point.x, Gdx.graphics.height - point.y)
     }
 
-    internal fun tileCenterWorld(position: TilePosition): Vector2 =
-        projection.tileToWorld(position.x + 0.5f, position.y + 0.5f)
+    /**
+     * Projects a continuous tile-space position onto the ground plane.
+     *
+     * Integer coordinates are tile corners and half coordinates are tile
+     * centers, as for [com.mefabc24.strata.world.EntityPosition]. The position
+     * may lie outside the world.
+     *
+     * [result] is overwritten and returned. Pass a reused vector to avoid
+     * allocations.
+     */
+    fun tileToWorld(x: Float, y: Float, result: Vector2 = Vector2()): Vector2 =
+        projection.tileToWorld(x, y, result)
+
+    /** Projects the center of a tile's top face like [tileToWorld]. */
+    fun tileCenterWorld(
+        position: TilePosition,
+        result: Vector2 = Vector2()
+    ): Vector2 = tileToWorld(position.x + 0.5f, position.y + 0.5f, result)
+
+    /**
+     * Projects the ground center of an object's footprint like [tileToWorld].
+     *
+     * For footprints that are not rectangular this is the center of their
+     * bounding rectangle. The position does not depend on the sprite; use
+     * [objectSpriteBounds] to anchor something above the drawn object.
+     */
+    fun objectCenterWorld(
+        placed: PlacedObject,
+        result: Vector2 = Vector2()
+    ): Vector2 {
+        val footprint = placed.placeable.footprint
+        return tileToWorld(
+            placed.x + (footprint.minX + footprint.maxX + 1) / 2f,
+            placed.y + (footprint.minY + footprint.maxY + 1) / 2f,
+            result
+        )
+    }
+
+    /**
+     * Projects the ground position of an entity like [tileToWorld].
+     *
+     * This is the anchor of its sprite before the configured offsets. Use
+     * [entitySpriteBounds] to anchor something above the drawn entity.
+     */
+    fun entityWorld(
+        entity: WorldEntity,
+        result: Vector2 = Vector2()
+    ): Vector2 = tileToWorld(entity.position.x, entity.position.y, result)
 
     internal fun objectOriginWorld(placed: PlacedObject): Vector2 =
         projection.surfaceAnchor(placed.x, placed.y)
 
-    internal fun entityWorld(entity: WorldEntity): Vector2 =
-        projection.tileToWorld(entity.position.x, entity.position.y)
+    /**
+     * Returns the world-space rectangle in which an object is currently drawn,
+     * or null if it has no registered visual.
+     *
+     * The rectangle covers the whole sprite of the active state and animation
+     * frame, including transparent pixels. Its `x` and `y` are the bottom left
+     * corner. It is new and owned by the caller.
+     */
+    fun objectSpriteBounds(placed: PlacedObject): Rectangle? =
+        objectSpriteBounds(placed, Rectangle())
 
-    /** Returns the active object sprite bounds, when a visual is registered. */
-    fun objectSpriteBounds(placed: PlacedObject): Rectangle? {
+    /**
+     * Stores the bounds described by [objectSpriteBounds] in [result] and
+     * returns it. Without a registered visual it returns null and leaves
+     * [result] unchanged.
+     */
+    fun objectSpriteBounds(placed: PlacedObject, result: Rectangle): Rectangle? {
         val visual = debugObjectVisualFor(placed, animationTime) ?: return null
         return IsoObjectBounds.calculate(
             projection = projection,
             placed = placed,
             visual = visual,
-            result = Rectangle(),
+            result = result,
             objectSettings = renderingConfig.objects
         )
     }
 
-    /** Returns the active entity sprite bounds, when a visual is registered. */
-    fun entitySpriteBounds(entity: WorldEntity): Rectangle? {
+    /**
+     * Returns the world-space rectangle in which an entity is currently drawn,
+     * or null if it has no registered visual.
+     *
+     * The rectangle has the same meaning and ownership as the one returned by
+     * [objectSpriteBounds].
+     */
+    fun entitySpriteBounds(entity: WorldEntity): Rectangle? =
+        entitySpriteBounds(entity, Rectangle())
+
+    /**
+     * Stores the bounds described by [entitySpriteBounds] in [result] and
+     * returns it. Without a registered visual it returns null and leaves
+     * [result] unchanged.
+     */
+    fun entitySpriteBounds(entity: WorldEntity, result: Rectangle): Rectangle? {
         val visual = debugEntityVisualFor(entity, animationTime) ?: return null
         return IsoEntityBounds.calculate(
             projection = projection,
             entity = entity,
             visual = visual,
-            result = Rectangle()
+            result = result
         )
     }
 

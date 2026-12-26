@@ -2,39 +2,60 @@
 
 Strata is a Kotlin/libGDX engine layer for finite isometric worlds. It provides multi-world management, screen navigation, world rendering, object placement, movable entities, pathfinding, input and picking, camera control, audio, debugging, and a high-level Kotlin UI layer. A game supplies its own worlds, content, rules, and controllers.
 
-This guide is for developers building a game on the current `dev` implementation. It explains workflows and boundaries; KDoc remains the exact API reference. The Sandbox module is the working example used throughout.
+This guide is for developers building a game on the current `dev` implementation. It explains workflows and boundaries; KDoc remains the exact API reference.
 
-## Start here
+## Reading order
 
-The screen and world lifecycle is covered in [Screens and multiple worlds](Screens-and-Worlds.md).
+The first four guides are the fastest route to a working game. Read the others when a topic comes up.
 
-1. [Getting Started](Getting-Started.md) — dependencies, resources, a minimal world, and desktop launch
-2. [Architecture](Architecture.md) — engine/game responsibilities, registration, lifecycle, and ownership
-3. [Configuration](Configuration.md) — the `Strata.configure` DSL and which settings are snapshots
-4. [Assets](Assets.md) — classpath paths, files, sheets, atlases, loading, and alpha masks
+| | Guide | Topic |
+| --- | --- | --- |
+| 1 | [Getting Started](Getting-Started.md) | Installation, resources, and the first runnable application |
+| 2 | [Architecture](Architecture.md) | Engine and game responsibilities, lifecycle, and ownership |
+| 3 | [World and Coordinates](World-and-Coordinates.md) | `World`, positions, queries, changes, and projection |
+| 4 | [Building a Game](Building-a-Game.md) | A complete small game that combines the systems below |
 
-## Build the world
+**World content**
 
-- [World and Coordinates](World-and-Coordinates.md) — `World`, `TilePosition`, `EntityPosition`, bounds, and projection
-- [Terrain](Terrain.md) — game tile data, terrain registrations, changes, and overlays
-- [Objects](Objects.md) — `Placeable`, footprints, `PlacedObject`, registration, and world mutation
-- [Placement](Placement.md) — interactive previews, direct multi-waypoint paths, validation, and placement policy
+- [Terrain](Terrain.md) — tile data, terrain registrations, changes, and overlay layers
+- [Objects](Objects.md) — `Placeable`, footprints, registration, placing, moving, and tinting
 - [Entities](Entities.md) — game entities and engine-owned `WorldEntity` state
-- [Movement and Pathfinding](Movement-and-Pathfinding.md) — path queries, waypoints, movement, and game AI
+- [Placement](Placement.md) — construction tools, previews, game rules, and rejection reasons
+- [Movement and Pathfinding](Movement-and-Pathfinding.md) — path queries, traversal rules, and route following
 
-## Interaction and presentation
+**Presentation**
 
-- [Visuals and Animation](Visuals-and-Animation.md) — static, animated, stateful, and directional visuals
-- [Input and Picking](Input-and-Picking.md) — bindings, event consumption, grid interaction, and pick modes
-- [Camera](Camera.md) — movement, dragging, zoom, bounds, viewports, and resize behavior
-- [Rendering](Rendering.md) — tile geometry, anchoring, priorities, ordering, and lighting
-- [Audio](Audio.md) — sound registration, playback, categories, music, and volume
-- [Debugging](Debugging.md) — Debug UI, presets, diagnostics, tools, and operational services
-- [UI](UI.md) — UI lifecycle, themes, layouts, controls, selection, and input priority
+- [Rendering](Rendering.md) — tile geometry, anchoring, depth order, lighting, and performance
+- [Visuals and Animation](Visuals-and-Animation.md) — animated, stateful, and directional visuals, and settings per state
+- [Assets](Assets.md) — classpath paths, sheets, atlases, loading, and alpha masks
+- [Texture-atlas tools](../engine/tools/README.md) — packing atlases in the build of a game
+- [Camera](Camera.md) — movement, dragging, zoom, bounds, and viewports
+- [Audio](Audio.md) — sounds, categories, music, and volume
 
-## Apply and diagnose
+**Interaction and flow**
 
-- [Recipes](Recipes.md) — short examples for common tasks
+- [Configuration](Configuration.md) — all blocks of the `Strata.configure` DSL
+- [Input and Picking](Input-and-Picking.md) — bindings, event consumption, UI interaction, and pick modes
+- [Screens and Worlds](Screens-and-Worlds.md) — navigation, overlays, and multiple worlds
+- [UI](UI.md) — layouts, controls, themes, and world-anchored UI
+- [Events and Simulation](Events-and-Simulation.md) — event bus, pause, game speed, and fixed steps
+
+**Quality**
+
+- [Testing](Testing.md) — testing game logic without a window
+- [Debugging](Debugging.md) — developer UI, diagnostics, and performance output
 - [Troubleshooting](Troubleshooting.md) — symptoms, likely causes, and fixes
+- [Recipes](Recipes.md) — short snippets for common tasks
 
-The fastest route for a first project is **Getting Started → Configuration → World and Coordinates → Terrain**, followed by Objects or Entities depending on the game. Read Architecture before adding game rules so engine-owned spatial state stays separate from game-owned behavior.
+## Terms
+
+| Term | Meaning |
+| --- | --- |
+| Engine API | Public declarations of `engine:core` and `engine:desktop`. Guides describe only these. |
+| Developer tools | The Tool Rail, Debug Window, and diagnostics in `strata.debug`. They are part of the engine, but meant for development, not for players. |
+| Sandbox | A demonstration in this repository. It is not published, and a game cannot depend on its classes. |
+| Game code | Everything the examples define themselves, such as `GameTile`, `House`, or `Wolf`. |
+
+## About the examples
+
+Blocks that begin with `package` are complete files. All others are excerpts: they assume imports, a running `strata`, and the game types named in the surrounding text. Registration calls belong in the matching block of `registrations {}`, and runtime calls in `onReady()` or later.

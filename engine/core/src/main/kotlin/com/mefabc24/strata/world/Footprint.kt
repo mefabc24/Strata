@@ -11,6 +11,9 @@ data class TileOffset(
 /**
  * Defines which corner of a rectangular footprint is used
  * as its placement origin.
+ *
+ * Directions refer to the screen: [NORTH] is the back corner with the smallest
+ * coordinates, [SOUTH] the front corner with the largest.
  */
 enum class FootprintOrigin {
     NORTH,
@@ -21,11 +24,21 @@ enum class FootprintOrigin {
 
 /**
  * Defines the tiles occupied by an object and its placement origin.
+ *
+ * An offset occupies the world tile `placement + offset - origin`. Depth sorting
+ * and sprite anchoring use the bounding rectangle of irregular footprints,
+ * while occupancy uses the exact tiles.
  */
 class Footprint private constructor(
     val offsets: Set<TileOffset>,
     val origin: TileOffset,
 ) {
+    /** Outermost occupied tiles relative to the placement origin. */
+    internal val minX: Int = offsets.minOf(TileOffset::x) - origin.x
+    internal val maxX: Int = offsets.maxOf(TileOffset::x) - origin.x
+    internal val minY: Int = offsets.minOf(TileOffset::y) - origin.y
+    internal val maxY: Int = offsets.maxOf(TileOffset::y) - origin.y
+
     companion object {
 
         /**

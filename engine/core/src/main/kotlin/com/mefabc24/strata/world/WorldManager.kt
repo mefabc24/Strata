@@ -75,6 +75,13 @@ class WorldManager internal constructor(
     internal val activeRuntime: WorldRuntime?
         get() = activeId?.let(entries::get)
 
+    /**
+     * Registers a game-owned world and creates its view and placement controller.
+     *
+     * [terrainFor] maps each tile to a registered terrain type. It runs while
+     * terrain is drawn and should be cheap. Registration does not display the
+     * world; use [activate] or a screen that declares it.
+     */
     fun register(
         id: WorldId,
         world: World,
@@ -101,10 +108,17 @@ class WorldManager internal constructor(
 
     operator fun get(id: String): World = get(WorldId(id))
 
+    /** Returns the registered world, or null. */
     fun find(id: WorldId): World? = entries[id]?.world
 
     fun contains(id: WorldId): Boolean = id in entries
 
+    /**
+     * Displays a registered world and routes input to it.
+     *
+     * Screens that declare a world do this automatically. An unfinished placement
+     * path in the previous world is cancelled; its other state is kept.
+     */
     fun activate(id: WorldId): World {
         checkActive()
         val next = entries[id] ?: error("World '$id' is not registered.")

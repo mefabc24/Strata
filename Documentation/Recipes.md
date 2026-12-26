@@ -1,6 +1,8 @@
 # Recipes
 
-These snippets use current public APIs and assume normal imports. Names such as `GameTile`, `TerrainType`, `House`, `Wolf`, `WolfState`, `GameSound`, and `GameSoundCategory` are game-owned example types, modeled after the Sandbox. Registration snippets belong inside the corresponding `registrations` block; runtime snippets belong after `onReady()` unless stated otherwise.
+These are short snippets for single tasks. [Building a Game](Building-a-Game.md) shows how such parts work together.
+
+The snippets use current public APIs and assume normal imports. Names such as `GameTile`, `TerrainType`, `House`, `Wolf`, `WolfState`, `GameSound`, and `GameSoundCategory` are game-owned example types. Registration snippets belong inside the corresponding `registrations` block; runtime snippets belong after `onReady()` unless stated otherwise.
 
 ## 1. Create a world
 

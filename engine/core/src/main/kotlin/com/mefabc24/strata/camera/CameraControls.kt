@@ -4,6 +4,9 @@ import com.badlogic.gdx.Input
 
 /**
  * Configures the input bindings used to control the camera.
+ *
+ * Keys and buttons use the constants of [Input.Keys] and [Input.Buttons].
+ * Change a running camera through [CameraController.controls].
  */
 class CameraControls {
 
@@ -14,6 +17,11 @@ class CameraControls {
 
     var dragButton: Int = Input.Buttons.MIDDLE
 
+    /**
+     * Whether the movement keys move the camera.
+     *
+     * The keys are polled, so focused UI such as a text field does not stop them.
+     */
     var keyboardMovementEnabled: Boolean = true
     var mouseDraggingEnabled: Boolean = true
     var zoomEnabled: Boolean = true

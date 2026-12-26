@@ -6,6 +6,9 @@ import com.badlogic.gdx.InputProcessor
 
 /**
  * Routes debug UI, game UI, debug tools, and game-world input in that order.
+ *
+ * Games normally use only [addUiProcessor] and [removeUiProcessor]. The other
+ * functions connect the layers owned by the engine.
  */
 class StrataInput(
     worldProcessor: InputProcessor? = null
@@ -15,6 +18,7 @@ class StrataInput(
     private val uiProcessors = mutableListOf<InputProcessor>()
     private var debugWorldProcessor: InputProcessor? = null
     private var worldProcessor: InputProcessor? = null
+    private val uiRouter = UiPointerRouter()
 
     internal val processor: InputProcessor
         field = InputMultiplexer()
@@ -26,7 +30,11 @@ class StrataInput(
     }
 
     /**
-     * Adds a UI processor with priority over world input.
+     * Adds a game-owned processor with priority over world input.
+     *
+     * It runs after the UI of visible screens and receives only events that
+     * they did not consume. A processor other than a Scene2D stage suppresses
+     * hovering only while it handles a press.
      *
      * The same processor cannot be registered more than once.
      */
@@ -134,11 +142,22 @@ class StrataInput(
         rebuild()
     }
 
+    /**
+     * Whether UI currently keeps the pointer from the world.
+     *
+     * This is the case over blocking panels and interactive controls, below a
+     * blocking screen overlay, and while the UI owns a pressed button.
+     */
+    internal fun isPointerOverUi(): Boolean = uiRouter.ownsPointer()
+
     private fun rebuild() {
+        uiRouter.clear()
+        debugUiProcessors.forEach(uiRouter::addProcessor)
+        screenUiProcessors.forEach(uiRouter::addProcessor)
+        uiProcessors.forEach(uiRouter::addProcessor)
+
         processor.clear()
-        debugUiProcessors.forEach(processor::addProcessor)
-        screenUiProcessors.forEach(processor::addProcessor)
-        uiProcessors.forEach(processor::addProcessor)
+        processor.addProcessor(uiRouter)
         debugWorldProcessor?.let(processor::addProcessor)
         worldProcessor?.let(processor::addProcessor)
     }

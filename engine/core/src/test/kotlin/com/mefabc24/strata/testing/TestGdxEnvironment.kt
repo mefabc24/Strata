@@ -20,6 +20,13 @@ class TestInputState internal constructor() : InvocationHandler {
     var inputProcessor: InputProcessor? = null
         private set
 
+    /** Reported cursor position in screen coordinates. */
+    var x: Int = 0
+    var y: Int = 0
+
+    /** Whether any mouse button is reported as held. */
+    var touched: Boolean = false
+
     internal val input: Input = proxy(Input::class.java, this)
 
     override fun invoke(
@@ -34,6 +41,9 @@ class TestInputState internal constructor() : InvocationHandler {
             }
 
             "getInputProcessor" -> inputProcessor
+            "getX" -> x
+            "getY" -> y
+            "isTouched" -> touched
             else -> defaultValue(method.returnType)
         }
     }

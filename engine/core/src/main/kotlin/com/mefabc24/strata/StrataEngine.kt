@@ -4,6 +4,13 @@ import com.badlogic.gdx.ApplicationAdapter
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.GL20
 
+/**
+ * libGDX application listener that runs a [StrataGame].
+ *
+ * Desktop games normally use `DesktopLauncher` from `engine:desktop`. Pass this
+ * listener to a libGDX backend directly when the backend needs its own
+ * configuration.
+ */
 class StrataEngine(
     private val game: StrataGame
 ) : ApplicationAdapter() {

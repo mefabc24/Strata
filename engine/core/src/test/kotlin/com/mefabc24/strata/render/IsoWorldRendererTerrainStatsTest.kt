@@ -16,6 +16,7 @@ import com.mefabc24.strata.world.World
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class IsoWorldRendererTerrainStatsTest {
 
@@ -59,6 +60,38 @@ class IsoWorldRendererTerrainStatsTest {
             assertEquals(2, renderer.stats.overlayTerrainTotal)
             assertEquals(1, renderer.stats.objectsTotal)
             assertEquals(1, renderer.stats.entitiesTotal)
+        } finally {
+            renderer.dispose()
+            texture.dispose()
+        }
+    }
+
+    @Test
+    fun `terrain outside the view is not checked on larger worlds`() {
+        val texture = Texture(Pixmap(32, 24, Pixmap.Format.RGBA8888))
+        val renderer = IsoWorldRenderer(
+            IsoProjection(TileGeometry(32f, 24f))
+        )
+
+        fun checkedTiles(size: Int): Int {
+            val center = IsoProjection(TileGeometry(32f, 24f)).tileToWorld(20, 20)
+            renderer.render(
+                world = World(size, size) { _, _ -> GroundTile },
+                camera = OrthographicCamera(200f, 200f).apply {
+                    position.set(center, 0f)
+                    update()
+                },
+                textureFor = { _, _ -> TextureRegion(texture) },
+                maxTerrainSpriteHeight = 24f
+            )
+            return renderer.stats.terrainChecked
+        }
+
+        try {
+            val checked = checkedTiles(size = 41)
+
+            assertTrue(checked <= renderer.stats.terrainDrawn * 2)
+            assertEquals(checked, checkedTiles(size = 300))
         } finally {
             renderer.dispose()
             texture.dispose()

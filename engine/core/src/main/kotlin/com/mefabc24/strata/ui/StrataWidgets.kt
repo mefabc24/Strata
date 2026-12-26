@@ -16,6 +16,7 @@ import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener
 import com.badlogic.gdx.scenes.scene2d.utils.Drawable
 import com.badlogic.gdx.utils.Scaling
+import com.mefabc24.strata.input.PointerBlockingListener
 
 /**
  * A momentary text button with a Kotlin callback.
@@ -369,7 +370,10 @@ internal fun Actor.blockPointerInput(
     shouldBlock: () -> Boolean
 ) {
     addListener(
-        object : InputListener() {
+        object : InputListener(), PointerBlockingListener {
+            override val blocksPointer: Boolean
+                get() = shouldBlock()
+
             override fun touchDown(
                 event: InputEvent,
                 x: Float,

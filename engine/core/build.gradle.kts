@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "com.mefabc24.strata"
-version = "0.1.0"
+version = "0.2.0"
 
 dependencies {
     api("com.badlogicgames.gdx:gdx:1.14.2")

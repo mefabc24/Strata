@@ -31,8 +31,12 @@ sealed interface WorldInputTrigger {
 /**
  * Connects an input event to a game-defined action.
  *
- * Bindings are evaluated in their registration order.
- * Returning true consumes the input event.
+ * Bindings are evaluated in their registration order after all UI.
+ * Returning true consumes the input event. Returning false passes it on to the
+ * next binding and finally to the camera.
+ *
+ * Actions and [enabled] run when an event arrives, so they may use controllers
+ * that do not exist yet during configuration.
  */
 sealed interface WorldInputBinding {
 
@@ -76,7 +80,12 @@ sealed interface WorldInputBinding {
         val action: (WorldEntity) -> Boolean
     ) : WorldInputBinding
 
-    /** Observes an input event at its screen position without performing a pick. */
+    /**
+     * Passes the screen position of the event without performing a pick.
+     *
+     * The position has its origin at the top left. Key triggers use the
+     * current pointer position and also run while the pointer is over UI.
+     */
     class Pointer(
         override val trigger: WorldInputTrigger,
         override val enabled: () -> Boolean = { true },

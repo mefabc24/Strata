@@ -111,6 +111,28 @@ class EntityPickerTest {
         ))
     }
 
+    @Test
+    fun `standalone picker prefers the entity drawn in front`() {
+        val world = World(8, 8) { _, _ -> TestTile }
+        val projection = IsoProjection(TileGeometry(32f, 24f))
+        val visual = EntityVisual(texture = region(32, 200), alphaMask = mask(true))
+        val picker = EntityPicker(
+            camera = OrthographicCamera(),
+            projection = projection,
+            world = world,
+            visualFor = { visual }
+        )
+        val front = world.addEntity(TestEntity, EntityPosition(4.5f, 4.5f))
+        val back = world.addEntity(TestEntity, EntityPosition(2.5f, 2.5f))
+        // Inside both sprites, which overlap above the entity further back.
+        val anchor = projection.tileToWorld(2.5f, 2.5f)
+
+        assertEquals(front, picker.pickWorld(anchor.x, anchor.y + 50f))
+
+        front.teleport(EntityPosition(0.5f, 0.5f))
+        assertEquals(back, picker.pickWorld(anchor.x, anchor.y + 50f))
+    }
+
     private fun region(width: Int, height: Int): TextureRegion {
         return object : TextureRegion() {
             override fun getRegionWidth(): Int = width

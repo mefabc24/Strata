@@ -51,12 +51,12 @@ object IsoObjectBounds {
         result: Rectangle,
         objectSettings: ObjectRenderingSettings
     ): Rectangle {
-        val occupied = placed.occupiedTiles()
+        val footprint = placed.placeable.footprint
 
-        val minX = occupied.minOf { it.x }
-        val maxX = occupied.maxOf { it.x }
-        val minY = occupied.minOf { it.y }
-        val maxY = occupied.maxOf { it.y }
+        val minX = placed.x + footprint.minX
+        val maxX = placed.x + footprint.maxX
+        val minY = placed.y + footprint.minY
+        val maxY = placed.y + footprint.maxY
 
         val widthInTiles = maxX - minX + 1
         val heightInTiles = maxY - minY + 1

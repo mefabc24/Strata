@@ -33,6 +33,14 @@ class WorldInputProcessor(
 
     private val pressedButtons = mutableMapOf<Int, MutableSet<Int>>()
 
+    /**
+     * Whether UI covers the world at the pointer.
+     *
+     * Pointer events never arrive here in that case. Key events do, but must
+     * not pick the world behind the UI.
+     */
+    internal var pointerOverUi: () -> Boolean = { false }
+
     var enabled: Boolean = true
         set(value) {
             field = value
@@ -110,15 +118,18 @@ class WorldInputProcessor(
         return enabled && dispatch(
             trigger = WorldInputTrigger.KeyDown(keycode),
             screenX = Gdx.input.x.toFloat(),
-            screenY = Gdx.input.y.toFloat()
+            screenY = Gdx.input.y.toFloat(),
+            worldCovered = pointerOverUi
         )
     }
 
     private fun dispatch(
         trigger: WorldInputTrigger,
         screenX: Float,
-        screenY: Float
+        screenY: Float,
+        worldCovered: () -> Boolean = { false }
     ): Boolean {
+        val pickingBlocked by lazy(LazyThreadSafetyMode.NONE, worldCovered)
         val pickedTile by lazy(LazyThreadSafetyMode.NONE) {
             pickTile(screenX, screenY)
         }
@@ -129,6 +140,7 @@ class WorldInputProcessor(
         for (binding in bindings) {
             if (binding.trigger != trigger) continue
             if (!binding.enabled()) continue
+            if (binding.picksWorld && pickingBlocked) continue
 
             val handled = when (binding) {
                 is WorldInputBinding.Tile -> {
@@ -175,4 +187,14 @@ class WorldInputProcessor(
 
         return false
     }
+
+    private val WorldInputBinding.picksWorld: Boolean
+        get() = when (this) {
+            is WorldInputBinding.Tile,
+            is WorldInputBinding.Grid,
+            is WorldInputBinding.Object,
+            is WorldInputBinding.Entity -> true
+            is WorldInputBinding.Pointer,
+            is WorldInputBinding.NoPicking -> false
+        }
 }

@@ -17,7 +17,7 @@ import com.mefabc24.strata.render.entity.ResolvedEntityVisual
 import com.mefabc24.strata.render.entity.IsoEntityBounds
 import com.mefabc24.strata.render.entity.IsoEntityRenderer
 import com.mefabc24.strata.render.order.IsoRenderOrderMetrics
-import com.mefabc24.strata.render.order.PreviewRenderItem
+import com.mefabc24.strata.render.order.PrioritizedWorldRenderPrimitive
 import com.mefabc24.strata.render.order.TerrainCell
 import com.mefabc24.strata.render.order.WorldObjectPrimitive
 import com.mefabc24.strata.render.order.WorldEntityPrimitive
@@ -146,7 +146,9 @@ class IsoWorldRenderer(
     private var cachedObjectVersion = -1L
 
     private var staticRenderPlan: StaticWorldRenderPlan? = null
-    private var normalRenderPlan: List<WorldRenderPrimitive> = emptyList()
+
+    /** Objects and entities back to front, as ordered for the latest frame. */
+    private var visualOrder: List<PrioritizedWorldRenderPrimitive> = emptyList()
 
     private var pendingStaticPlanMs = 0.0
     private var pendingStaticPlanUpdates = 0
@@ -183,7 +185,7 @@ class IsoWorldRenderer(
 
         val renderStartNanos = System.nanoTime()
 
-        updateRenderPlan(world)
+        updateVisualOrder(world)
 
         stats.staticPlanMs = pendingStaticPlanMs
         stats.staticPlanUpdates = pendingStaticPlanUpdates
@@ -206,13 +208,16 @@ class IsoWorldRenderer(
             viewHeight
         )
 
-        val debugItems = if (collectDebugSnapshot()) {
-            ArrayList<RenderItemDebugSnapshot>(
-                normalRenderPlan.size
-            )
+        val debugItems: MutableList<RenderItemDebugSnapshot>?
+        val renderPlan: List<WorldRenderPrimitive>
+
+        if (collectDebugSnapshot()) {
+            renderPlan = calculatedPlan()
+            debugItems = ArrayList(renderPlan.size)
         } else {
+            renderPlan = visualOrder
+            debugItems = null
             debugSnapshot = null
-            null
         }
 
         batch.projectionMatrix = camera.combined
@@ -226,7 +231,7 @@ class IsoWorldRenderer(
             maxDepth = world.width + world.height - 2
         )
 
-        val overlayIds = world.overlayLayerIds
+        val overlayIds = visibleOverlayLayers(world)
         val actualOrder = debugItems?.let {
             ActualRenderOrderRecorder(
                 worldWidth = world.width,
@@ -246,7 +251,7 @@ class IsoWorldRenderer(
         )
 
         var terrainRank = 0
-        for ((renderIndex, item) in normalRenderPlan.withIndex()) {
+        for ((renderIndex, item) in renderPlan.withIndex()) {
             when (item) {
                 is TerrainCell -> {
                     debugItems?.add(
@@ -285,17 +290,7 @@ class IsoWorldRenderer(
                         renderIndex = renderIndex,
                         debugItems = debugItems,
                         actualOrder = actualOrder,
-                        sort = item.sortVolume.let { volume ->
-                            RenderSortDebugSnapshot(
-                                minX = volume.minX,
-                                maxX = volume.maxX,
-                                minY = volume.minY,
-                                maxY = volume.maxY,
-                                projectedFrontX = volume.projectedFrontX(projection),
-                                projectedFrontY = volume.projectedFrontY(projection),
-                                renderPriority = item.renderPriority
-                            )
-                        }
+                        sort = debugItems?.let { sortSnapshot(item) }
                     )
                 }
 
@@ -319,17 +314,7 @@ class IsoWorldRenderer(
                         renderIndex = renderIndex,
                         debugItems = debugItems,
                         actualOrder = actualOrder,
-                        sort = item.sortVolume.let { volume ->
-                            RenderSortDebugSnapshot(
-                                minX = volume.minX,
-                                maxX = volume.maxX,
-                                minY = volume.minY,
-                                maxY = volume.maxY,
-                                projectedFrontX = volume.projectedFrontX(projection),
-                                projectedFrontY = volume.projectedFrontY(projection),
-                                renderPriority = item.renderPriority
-                            )
-                        }
+                        sort = debugItems?.let { sortSnapshot(item) }
                     )
                 }
             }
@@ -381,17 +366,37 @@ class IsoWorldRenderer(
         }
     }
 
-    /**
-     * Returns the current render order while reusing cached static world data.
-     */
+    /** Returns the complete calculated plan of [world], including terrain. */
     internal fun currentRenderPlan(
         world: World
     ): List<WorldRenderPrimitive> {
-        updateRenderPlan(world)
-        return normalRenderPlan
+        updateVisualOrder(world)
+        return calculatedPlan()
     }
 
-    private fun updateRenderPlan(world: World) {
+    /** Returns objects and entities in the order the next frame draws them. */
+    internal fun currentVisualOrder(
+        world: World
+    ): List<PrioritizedWorldRenderPrimitive> {
+        updateVisualOrder(world)
+        return visualOrder
+    }
+
+    /**
+     * Returns placed objects in the order the next frame draws them. Entities
+     * do not have to be ordered for this.
+     */
+    internal fun currentObjectOrder(world: World): List<PlacedObject> =
+        updateStaticPlan(world).placedObjects
+
+    private fun calculatedPlan(): List<WorldRenderPrimitive> =
+        WorldRenderPlan.withTerrain(
+            terrain = checkNotNull(staticRenderPlan).terrain,
+            visuals = visualOrder
+        )
+
+    /** Returns the static plan, updated only if the objects have changed. */
+    private fun updateStaticPlan(world: World): StaticWorldRenderPlan {
         val cachedPlan = staticRenderPlan
 
         when {
@@ -434,10 +439,19 @@ class IsoWorldRenderer(
         cachedWorld = world
         cachedObjectVersion = world.objectVersion
 
+        return checkNotNull(staticRenderPlan)
+    }
+
+    /**
+     * Orders the current entities again. They can move without any
+     * notification, so their order is never reused.
+     */
+    private fun updateVisualOrder(world: World) {
+        val staticPlan = updateStaticPlan(world)
         val dynamicStart = System.nanoTime()
 
-        normalRenderPlan = WorldRenderPlan.withEntities(
-            staticPlan = checkNotNull(staticRenderPlan),
+        visualOrder = WorldRenderPlan.orderVisuals(
+            staticPlan = staticPlan,
             world = world,
             projection = projection,
             entityPriorityFor = entityPriorityFor
@@ -450,7 +464,7 @@ class IsoWorldRenderer(
         entity: WorldEntity,
         visual: ResolvedEntityVisual?,
         recordStats: Boolean = true,
-        renderIndex: Int? = null,
+        renderIndex: Int = 0,
         debugItems: MutableList<RenderItemDebugSnapshot>? = null,
         actualOrder: ActualRenderOrderRecorder? = null,
         sort: RenderSortDebugSnapshot? = null
@@ -458,16 +472,14 @@ class IsoWorldRenderer(
         if (recordStats) stats.entitiesChecked++
 
         if (visual == null) {
-            if (renderIndex != null) {
-                debugItems?.add(
-                    RenderItemDebugSnapshot(
-                        index = renderIndex,
-                        entity = entity,
-                        drawn = false,
-                        sort = sort
-                    )
+            debugItems?.add(
+                RenderItemDebugSnapshot(
+                    index = renderIndex,
+                    entity = entity,
+                    drawn = false,
+                    sort = sort
                 )
-            }
+            )
             return
         }
 
@@ -481,18 +493,16 @@ class IsoWorldRenderer(
         val drawn = entityBounds.overlaps(visibleArea)
         val actualIndex = if (drawn) actualOrder?.recordItem() else null
 
-        if (renderIndex != null) {
-            debugItems?.add(
-                RenderItemDebugSnapshot(
-                    index = renderIndex,
-                    actualIndex = actualIndex,
-                    entity = entity,
-                    bounds = Rectangle(entityBounds),
-                    drawn = drawn,
-                    sort = sort
-                )
+        debugItems?.add(
+            RenderItemDebugSnapshot(
+                index = renderIndex,
+                actualIndex = actualIndex,
+                entity = entity,
+                bounds = Rectangle(entityBounds),
+                drawn = drawn,
+                sort = sort
             )
-        }
+        )
 
         if (!drawn) return
 
@@ -564,13 +574,21 @@ class IsoWorldRenderer(
         actualOrder: ActualRenderOrderRecorder?
     ) {
         for (depth in terrainDepths) {
+            val columns = TerrainDepthCulling.visibleColumns(
+                depth = depth,
+                visibleLeft = visibleArea.x,
+                visibleRight = visibleArea.x + visibleArea.width,
+                tileWidth = projection.tileWidth
+            )
             val minX = maxOf(
                 0,
-                depth - world.height + 1
+                depth - world.height + 1,
+                columns.first
             )
             val maxX = minOf(
                 world.width - 1,
-                depth
+                depth,
+                columns.last
             )
 
             for (x in minX..maxX) {
@@ -589,6 +607,17 @@ class IsoWorldRenderer(
         }
     }
 
+    /** Layers shown by both the game and the debug settings, in render order. */
+    private fun visibleOverlayLayers(world: World): List<String> =
+        if (visibility.terrainOverlaysVisible) {
+            world.overlayLayerIds.filter { layerId ->
+                world.isOverlayLayerVisible(layerId) &&
+                    visibility.isOverlayLayerVisible(layerId)
+            }
+        } else {
+            emptyList()
+        }
+
     private fun renderCell(
         world: World,
         x: Int,
@@ -603,33 +632,29 @@ class IsoWorldRenderer(
             world.getTile(x, y)
                 ?.let { textureFor(it, animationTime) }
                 ?.let { texture ->
-                    renderTerrainSprite(
+                    val drawn = renderTerrainSprite(
                         x = x,
                         y = y,
                         texture = texture,
-                        overlay = false,
-                        onSubmitted = { actualOrder?.recordGround(x, y) }
+                        overlay = false
                     )
+                    if (drawn) actualOrder?.recordGround(x, y)
                 }
         }
 
-        if (!visibility.terrainOverlaysVisible) return
         for (layerId in overlayIds) {
-            if (!visibility.isOverlayLayerVisible(layerId)) continue
             stats.terrainChecked++
 
             world.getOverlayTile(layerId, x, y)
                 ?.let { textureFor(it, animationTime) }
                 ?.let { texture ->
-                    renderTerrainSprite(
+                    val drawn = renderTerrainSprite(
                         x = x,
                         y = y,
                         texture = texture,
-                        overlay = true,
-                        onSubmitted = actualOrder?.let { recorder ->
-                            { recorder.recordOverlay() }
-                        }
+                        overlay = true
                     )
+                    if (drawn) actualOrder?.recordOverlay()
                 }
         }
     }
@@ -639,7 +664,7 @@ class IsoWorldRenderer(
         visual: ResolvedObjectVisual?,
         preview: PlacementPreview?,
         recordStats: Boolean = true,
-        renderIndex: Int? = null,
+        renderIndex: Int = 0,
         debugItems: MutableList<RenderItemDebugSnapshot>? = null,
         actualOrder: ActualRenderOrderRecorder? = null,
         sort: RenderSortDebugSnapshot? = null
@@ -649,16 +674,14 @@ class IsoWorldRenderer(
         }
 
         if (visual == null) {
-            if (renderIndex != null) {
-                debugItems?.add(
-                    RenderItemDebugSnapshot(
-                        index = renderIndex,
-                        placedObject = placed,
-                        drawn = false,
-                        sort = sort
-                    )
+            debugItems?.add(
+                RenderItemDebugSnapshot(
+                    index = renderIndex,
+                    placedObject = placed,
+                    drawn = false,
+                    sort = sort
                 )
-            }
+            )
             return
         }
 
@@ -672,27 +695,24 @@ class IsoWorldRenderer(
 
         val drawn = objectBounds.overlaps(visibleArea)
         val actualIndex = if (drawn) actualOrder?.recordItem() else null
-        if (renderIndex != null) {
-            debugItems?.add(
-                RenderItemDebugSnapshot(
-                    index = renderIndex,
-                    actualIndex = actualIndex,
-                    placedObject = placed,
-                    bounds = Rectangle(objectBounds),
-                    drawn = drawn,
-                    sort = sort
-                )
+        debugItems?.add(
+            RenderItemDebugSnapshot(
+                index = renderIndex,
+                actualIndex = actualIndex,
+                placedObject = placed,
+                bounds = Rectangle(objectBounds),
+                drawn = drawn,
+                sort = sort
             )
-        }
+        )
         if (!drawn) return
 
-        if (preview != null) {
-            batch.color = if (preview.valid) {
-                preview.style.validColor
-            } else {
-                preview.style.invalidColor
-            }
+        val color = when {
+            preview == null -> placed.renderTint
+            preview.valid -> preview.style.validColor
+            else -> preview.style.invalidColor
         }
+        if (color != null) batch.color = color
 
         objectRenderer.render(
             batch = batch,
@@ -700,16 +720,14 @@ class IsoWorldRenderer(
             visual = visual
         )
 
+        if (color != null) batch.setColor(1f, 1f, 1f, 1f)
+
         if (recordStats) {
             if (preview == null) {
                 stats.objectsDrawn++
             } else {
                 stats.previewsDrawn++
             }
-        }
-
-        if (preview != null) {
-            batch.setColor(1f, 1f, 1f, 1f)
         }
     }
 
@@ -731,7 +749,7 @@ class IsoWorldRenderer(
 
         beginWorldBatch()
 
-        for (item in normalRenderPlan) {
+        for (item in visualOrder) {
             if (item is WorldObjectPrimitive && visibility.placedObjectsVisible) {
                 renderObject(
                     placed = item.placedObject,
@@ -791,8 +809,7 @@ class IsoWorldRenderer(
         x: Int,
         y: Int,
         texture: TextureRegion,
-        overlay: Boolean,
-        onSubmitted: (() -> Unit)? = null
+        overlay: Boolean
     ): Boolean {
         IsoTerrainBounds.calculate(
             projection = projection,
@@ -804,7 +821,6 @@ class IsoWorldRenderer(
 
         if (!tileBounds.overlaps(visibleArea)) return false
 
-        onSubmitted?.invoke()
         terrainRenderer.render(
             batch = batch,
             x = x,
@@ -827,17 +843,7 @@ class IsoWorldRenderer(
         index = renderIndex,
         placedObject = item.placedObject,
         drawn = false,
-        sort = item.sortVolume.let { volume ->
-            RenderSortDebugSnapshot(
-                minX = volume.minX,
-                maxX = volume.maxX,
-                minY = volume.minY,
-                maxY = volume.maxY,
-                projectedFrontX = volume.projectedFrontX(projection),
-                projectedFrontY = volume.projectedFrontY(projection),
-                renderPriority = item.renderPriority
-            )
-        }
+        sort = sortSnapshot(item)
     )
 
     private fun hiddenEntitySnapshot(
@@ -847,18 +853,23 @@ class IsoWorldRenderer(
         index = renderIndex,
         entity = item.worldEntity,
         drawn = false,
-        sort = item.sortVolume.let { volume ->
-            RenderSortDebugSnapshot(
-                minX = volume.minX,
-                maxX = volume.maxX,
-                minY = volume.minY,
-                maxY = volume.maxY,
-                projectedFrontX = volume.projectedFrontX(projection),
-                projectedFrontY = volume.projectedFrontY(projection),
-                renderPriority = item.renderPriority
-            )
-        }
+        sort = sortSnapshot(item)
     )
+
+    private fun sortSnapshot(
+        item: PrioritizedWorldRenderPrimitive
+    ): RenderSortDebugSnapshot {
+        val volume = item.sortVolume
+        return RenderSortDebugSnapshot(
+            minX = volume.minX,
+            maxX = volume.maxX,
+            minY = volume.minY,
+            maxY = volume.maxY,
+            projectedFrontX = volume.projectedFrontX(projection),
+            projectedFrontY = volume.projectedFrontY(projection),
+            renderPriority = item.renderPriority
+        )
+    }
 
     private fun elapsedMs(startNanos: Long): Double {
         return (System.nanoTime() - startNanos) / 1_000_000.0

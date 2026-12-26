@@ -4,10 +4,14 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
- * Calculates a conservative range of terrain depths that may be visible.
+ * Calculates conservative ranges of terrain cells that may be visible.
+ *
+ * The ranges never miss a visible cell. They can contain a few cells just
+ * outside the view, so the exact sprite bounds still have to be tested.
  */
 internal object TerrainDepthCulling {
 
+    /** Returns the depth rows (`x + y`) that may be visible. */
     fun visibleDepths(
         visibleBottom: Float,
         visibleTop: Float,
@@ -42,5 +46,28 @@ internal object TerrainDepthCulling {
         }
 
         return firstDepth..lastDepth
+    }
+
+    /**
+     * Returns the tile x coordinates that may be visible within the depth row
+     * [depth]. The range can exceed the world.
+     *
+     * Terrain sprites are always one tile wide, so textures do not matter.
+     */
+    fun visibleColumns(
+        depth: Int,
+        visibleLeft: Float,
+        visibleRight: Float,
+        tileWidth: Float
+    ): IntRange {
+        require(tileWidth > 0f && tileWidth.isFinite())
+
+        // Within a row, x moves a tile by its full width: x - y = 2x - depth.
+        val halfTileWidth = tileWidth / 2f
+
+        val first = floor((visibleLeft / halfTileWidth - 1f + depth) / 2f)
+        val last = ceil((visibleRight / halfTileWidth + 1f + depth) / 2f)
+
+        return first.toInt()..last.toInt()
     }
 }

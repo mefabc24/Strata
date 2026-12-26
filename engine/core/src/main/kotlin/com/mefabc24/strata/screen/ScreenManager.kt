@@ -2,6 +2,7 @@ package com.mefabc24.strata.screen
 
 import com.badlogic.gdx.InputProcessor
 import com.badlogic.gdx.scenes.scene2d.ui.Skin
+import com.mefabc24.strata.input.PointerBlocker
 import com.mefabc24.strata.input.StrataInput
 import com.mefabc24.strata.ui.StrataUi
 import com.mefabc24.strata.ui.StrataUiNavigation
@@ -186,6 +187,11 @@ class ScreenManager internal constructor(
     val canGoBack: Boolean
         get() = visible.any { it.overlay } || backStack.isNotEmpty()
 
+    /**
+     * Registers a screen without displaying it.
+     *
+     * A world declared by the screen must already be registered.
+     */
     fun register(id: ScreenId, configure: ScreenDefinition.() -> Unit) {
         checkActive()
         require(id !in entries) { "Screen '$id' is already registered." }
@@ -207,6 +213,13 @@ class ScreenManager internal constructor(
 
     operator fun contains(id: ScreenId): Boolean = id in entries
 
+    /**
+     * Replaces all visible screens with a registered screen.
+     *
+     * Creates its UI on the first visit, records the previous base screen in the
+     * [history], and activates the declared world. A screen without a world
+     * deactivates the current one.
+     */
     fun navigate(id: ScreenId, parameters: Any? = null) {
         checkActive()
         val target = requireEntry(id)
@@ -230,6 +243,12 @@ class ScreenManager internal constructor(
     fun navigate(id: String, parameters: Any? = null) =
         navigate(ScreenId(id), parameters)
 
+    /**
+     * Dismisses the topmost overlay, or returns to the previous screen.
+     *
+     * Returns false if there is neither. Parameters of the earlier visit are not
+     * restored.
+     */
     fun back(): Boolean {
         checkActive()
         if (visible.lastOrNull()?.overlay == true) return dismissOverlay()
@@ -261,6 +280,12 @@ class ScreenManager internal constructor(
         backStack.clear()
     }
 
+    /**
+     * Shows a registered screen above the visible ones.
+     *
+     * With [blocksInput], nothing below receives input, including the world. The
+     * simulation keeps running; pause it separately if necessary.
+     */
     fun showOverlay(
         id: ScreenId,
         parameters: Any? = null,
@@ -291,6 +316,7 @@ class ScreenManager internal constructor(
         blocksInput: Boolean = true
     ) = showOverlay(ScreenId(id), parameters, blocksInput)
 
+    /** Hides the topmost overlay. Returns false if none is visible. */
     fun dismissOverlay(): Boolean {
         checkActive()
         val item = visible.lastOrNull()?.takeIf { it.overlay } ?: return false
@@ -303,6 +329,7 @@ class ScreenManager internal constructor(
         return true
     }
 
+    /** Hides and unregisters a screen and disposes its UI. */
     fun remove(id: ScreenId): Boolean {
         checkActive()
         val entry = entries[id] ?: return false
@@ -438,7 +465,7 @@ class ScreenManager internal constructor(
     }
 }
 
-private object BlockingInputProcessor : InputProcessor {
+private object BlockingInputProcessor : PointerBlocker {
     override fun keyDown(keycode: Int) = true
     override fun keyUp(keycode: Int) = true
     override fun keyTyped(character: Char) = true

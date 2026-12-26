@@ -374,7 +374,8 @@ class StrataScene private constructor(
                 debugGridSettings = debug.visuals.grid,
                 debugObjectSettings = debug.visuals.objects,
                 debugEntitySettings = debug.visuals.entities,
-                debugSettings = debug
+                debugSettings = debug,
+                pointerOverUi = sceneInput::isPointerOverUi
             )
         )
         return try {

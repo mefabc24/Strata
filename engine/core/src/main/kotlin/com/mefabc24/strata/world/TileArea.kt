@@ -2,6 +2,8 @@ package com.mefabc24.strata.world
 
 /**
  * An inclusive rectangular area of grid positions in row-major order.
+ *
+ * The area is independent of a world and can contain positions outside of it.
  */
 class TileArea private constructor(
     val minX: Int,
