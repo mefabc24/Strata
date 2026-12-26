@@ -746,7 +746,7 @@ class StrataPanel internal constructor(
     styleName: String?,
     spacing: Float,
     private val paddingOverride: StrataInsets?,
-    var blocksInput: Boolean
+    blocksInput: Boolean
 ) : StrataLayout(
     context = context,
     spacing = spacing,
@@ -754,10 +754,19 @@ class StrataPanel internal constructor(
     alignment = Align.topLeft
 ) {
 
+    /** Whether the panel keeps presses and hovering from the world behind it. */
+    var blocksInput: Boolean = blocksInput
+        set(value) {
+            field = value
+            syncTouchable()
+        }
+
     var style: StrataPanelStyle = StrataPanelStyle()
         private set
 
     init {
+        syncTouchable()
+
         if (styleName != null) {
             setStyle(styleName)
         } else {
@@ -786,6 +795,11 @@ class StrataPanel internal constructor(
 
     fun setStyle(style: StrataPanelStyle) {
         applyStyle(style)
+    }
+
+    /** Tables are hit only through their children unless they are touchable. */
+    private fun syncTouchable() {
+        touchable = if (blocksInput) Touchable.enabled else Touchable.childrenOnly
     }
 
     private fun applyStyle(style: StrataPanelStyle) {
