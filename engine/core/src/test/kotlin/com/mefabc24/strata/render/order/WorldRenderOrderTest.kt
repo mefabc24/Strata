@@ -2,9 +2,14 @@ package com.mefabc24.strata.render.order
 
 import com.mefabc24.strata.iso.IsoProjection
 import com.mefabc24.strata.iso.TileGeometry
+import com.mefabc24.strata.testing.RandomPriorities
 import com.mefabc24.strata.testing.RandomWorld
 import com.mefabc24.strata.world.EntityPosition
 import com.mefabc24.strata.world.Footprint
+import com.mefabc24.strata.world.Placeable
+import com.mefabc24.strata.world.PlacedObject
+import com.mefabc24.strata.world.TileOffset
+import com.mefabc24.strata.world.TilePosition
 import com.mefabc24.strata.world.World
 import com.mefabc24.strata.world.WorldEntity
 import kotlin.math.abs
@@ -167,6 +172,113 @@ class WorldRenderOrderTest {
     }
 
     @Test
+    fun `cyclic footprints keep every object in a repeatable order`() {
+        // Each object is definitely behind the next one, and the last behind the first.
+        val cycle = listOf(
+            listOf(TilePosition(5, 2), TilePosition(5, 3)),
+            listOf(TilePosition(2, 4), TilePosition(5, 4)),
+            listOf(TilePosition(0, 5), TilePosition(3, 5)),
+            listOf(TilePosition(4, 3), TilePosition(4, 6))
+        )
+
+        for (first in cycle.indices) {
+            val scene = RandomWorld(seed = 0)
+            val placed = cycle.indices
+                .map { cycle[(first + it) % cycle.size] }
+                .associateBy { tiles -> scene.world.placeOn(tiles) }
+
+            val plan = WorldRenderPlan.create(scene.world, projection)
+            val visuals = plan.filterIsInstance<WorldObjectPrimitive>()
+
+            assertComplete(scene.world, plan, "first $first")
+            // The cycle is cut once, before the object that is furthest back.
+            assertEquals(cycle, visuals.map { placed[it.placedObject] }, "first $first")
+        }
+    }
+
+    @Test
+    fun `mixed priorities order every group as if it were alone`() {
+        for (seed in 0 until 80) {
+            val scene = RandomWorld(seed)
+            scene.placeBuildings(count = 10 + seed % 30)
+            scene.addWalkers(count = seed % 20)
+            val priorities = RandomPriorities(seed)
+
+            val visuals = WorldRenderPlan.create(
+                world = scene.world,
+                projection = projection,
+                objectPriorityFor = priorities::of,
+                entityPriorityFor = priorities::of
+            ).filterIsInstance<PrioritizedWorldRenderPrimitive>()
+
+            val drawnPriorities = visuals.map { it.renderPriority }
+            assertEquals(drawnPriorities.sorted(), drawnPriorities, "seed $seed")
+            for (priority in drawnPriorities.distinct()) {
+                assertEquals(
+                    scene.orderOfGroupAlone(priority, priorities),
+                    visuals.filter { it.renderPriority == priority }.map(::sourceOf),
+                    "seed $seed, priority $priority"
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `updated static plans equal newly prepared plans`() {
+        for (seed in 0 until 40) {
+            val scene = RandomWorld(
+                seed,
+                footprints = if (seed % 2 == 0) RandomWorld.RECTANGLES else RandomWorld.IRREGULAR
+            )
+            val priorities = RandomPriorities(seed)
+            scene.placeBuildings(count = 15)
+            var updated = WorldRenderPlan.prepareStatic(
+                scene.world, projection, objectPriorityFor = priorities::of
+            )
+
+            repeat(40) { step ->
+                repeat(scene.random.nextInt(4)) { scene.changeBuildings() }
+                if (step % 5 == 0) {
+                    scene.world.getObjects().randomOrNull(scene.random)?.let(priorities::change)
+                }
+                updated = WorldRenderPlan.updateStatic(
+                    updated, scene.world, projection, objectPriorityFor = priorities::of
+                )
+                val prepared = WorldRenderPlan.prepareStatic(
+                    scene.world, projection, objectPriorityFor = priorities::of
+                )
+
+                val message = "seed $seed, step $step"
+                assertEquals(prepared.orderedItems, updated.orderedItems, message)
+                assertEquals(
+                    prepared.orderedObjects.map(WorldObjectPrimitive::sortVolume),
+                    updated.orderedObjects.map(WorldObjectPrimitive::sortVolume),
+                    message
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `changed footprint is ordered by the tiles it occupies now`() {
+        val world = RandomWorld(seed = 0).world
+        val wall = object : Placeable {
+            override var footprint = Footprint.square(1)
+        }
+        val growing = requireNotNull(world.place(wall, 2, 2))
+        val neighbor = world.placeOn(listOf(TilePosition(1, 4)))
+        val before = WorldRenderPlan.prepareStatic(world, projection)
+        assertEquals(listOf(growing, neighbor), before.placedObjects)
+
+        wall.footprint = Footprint.rectangle(1, 4)
+
+        assertEquals(
+            listOf(neighbor, growing),
+            WorldRenderPlan.updateStatic(before, world, projection).placedObjects
+        )
+    }
+
+    @Test
     fun `entities beyond the world edge keep their relationships`() {
         for (seed in 0 until 60) {
             val scene = RandomWorld(seed)
@@ -230,6 +342,40 @@ class WorldRenderOrderTest {
             objects.all { it.occupiedTiles == it.placedObject.occupiedTiles() },
             message
         )
+    }
+
+    /** Reference order of a world that contains only one priority group. */
+    private fun RandomWorld.orderOfGroupAlone(
+        priority: Int,
+        priorities: RandomPriorities
+    ): List<Any> {
+        val alone = World(world.width, world.height) { _, _ -> RandomWorld.Ground }
+        val originals = HashMap<Any, Any>()
+        for (placed in world.getObjects()) {
+            if (priorities.of(placed) != priority) continue
+            val copy = requireNotNull(alone.place(placed.placeable, placed.x, placed.y))
+            originals[copy] = placed
+        }
+        for (entity in world.getEntities()) {
+            if (priorities.of(entity) != priority) continue
+            originals[alone.addEntity(entity.entity, entity.position)] = entity
+        }
+        return ReferenceRenderOrder.of(alone, projection)
+            .filterIsInstance<PrioritizedWorldRenderPrimitive>()
+            .map { originals.getValue(sourceOf(it)) }
+    }
+
+    private fun sourceOf(visual: PrioritizedWorldRenderPrimitive): Any =
+        when (visual) {
+            is WorldObjectPrimitive -> visual.placedObject
+            is WorldEntityPrimitive -> visual.worldEntity
+        }
+
+    private fun World.placeOn(tiles: List<TilePosition>): PlacedObject {
+        val origin = tiles.first()
+        val offsets = tiles.map { TileOffset(it.x - origin.x, it.y - origin.y) }
+        val footprint = Footprint.custom(*offsets.toTypedArray())
+        return requireNotNull(place(RandomWorld.Building(footprint), origin))
     }
 
     private fun RandomWorld.changeBuildings() {

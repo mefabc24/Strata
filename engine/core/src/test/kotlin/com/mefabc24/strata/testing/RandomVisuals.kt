@@ -51,5 +51,10 @@ class RandomVisuals(seed: Int) : Disposable {
         )
     }
 
+    /** Gives [placed] another sprite, like a changed visual state. */
+    fun change(placed: PlacedObject) {
+        objects.remove(placed)
+    }
+
     override fun dispose() = texture.dispose()
 }

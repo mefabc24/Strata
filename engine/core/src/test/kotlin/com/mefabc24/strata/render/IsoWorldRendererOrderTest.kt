@@ -17,6 +17,7 @@ import com.mefabc24.strata.testing.RandomVisuals
 import com.mefabc24.strata.testing.RandomWorld
 import com.mefabc24.strata.testing.SubmittedSprite
 import com.mefabc24.strata.testing.TestGdxEnvironment
+import com.mefabc24.strata.testing.randomCamera
 import com.mefabc24.strata.testing.recordSprites
 import com.mefabc24.strata.world.Footprint
 import com.mefabc24.strata.world.PlacedObject
@@ -200,21 +201,7 @@ class IsoWorldRendererOrderTest {
             maxTerrainSpriteHeight = maxTerrainSpriteHeight
         )
 
-        /** Any viewport size, position and zoom, including views past the edge. */
-        fun randomCamera(): OrthographicCamera {
-            val target = projection.tileToWorld(
-                x = cameras.nextFloat() * 18f - 2f,
-                y = cameras.nextFloat() * 18f - 2f
-            )
-            return OrthographicCamera(
-                cameras.nextInt(20, 600).toFloat(),
-                cameras.nextInt(20, 400).toFloat()
-            ).apply {
-                position.set(target, 0f)
-                zoom = 0.2f + cameras.nextFloat() * 1.8f
-                update()
-            }
-        }
+        fun randomCamera() = randomCamera(cameras, projection)
 
         fun overview() = OrthographicCamera(4_000f, 4_000f).apply { update() }
 
