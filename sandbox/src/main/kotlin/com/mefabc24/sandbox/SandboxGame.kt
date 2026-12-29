@@ -13,7 +13,9 @@ import com.mefabc24.strata.iso.TileGeometry
 import com.mefabc24.strata.placement.PlacementPreviewBoundsPolicy
 import com.mefabc24.strata.world.WorldId
 
-class SandboxGame : StrataGame() {
+class SandboxGame(private val uiDemo: Boolean = false) : StrataGame() {
+
+    private var sampler: UiSampler? = null
 
     override val strata: Strata =
         Strata().configure {
@@ -65,7 +67,7 @@ class SandboxGame : StrataGame() {
                     ui {
                         toolRail {
                             enabled = true
-                            visibleOnStartup = true
+                            visibleOnStartup = !uiDemo
                             toggleKey = Input.Keys.TAB
                         }
 
@@ -188,6 +190,15 @@ class SandboxGame : StrataGame() {
             world = sandboxWorld,
             isHeld = strata.debug::isEntityHeld
         )
+        if (uiDemo) sampler = UiSampler(strata)
+    }
+
+    override fun updateRealTime(realDelta: Float) {
+        sampler?.handleKeys()
+    }
+
+    override fun disposeGame() {
+        sampler?.dispose()
     }
 
     override fun updateGame(simulationDelta: Float) {
