@@ -40,7 +40,7 @@ repositories {
     mavenCentral()
 }
 
-val strataVersion = "0.2.0"
+val strataVersion = "0.3.0"
 
 dependencies {
     implementation("com.mefabc24.strata:core:$strataVersion")
@@ -60,6 +60,12 @@ The desktop dependency supplies both libGDX and FreeType desktop natives at
 runtime in either setup. Other backends must supply matching natives if using
 scalable fonts. Keep [atlas tools](../engine/tools/README.md) in a separate
 build configuration.
+
+### Migrating from 0.2.0 to 0.3.0
+
+Update `strataVersion` for all three artifacts. Existing bitmap skins and
+the default UI scale work unchanged. Follow the [UI migration guide](High-Resolution-UI.md#migration)
+to adopt physical scaling, FreeType fonts and pixel-aligned drawables.
 
 ### Option A: composite build
 
