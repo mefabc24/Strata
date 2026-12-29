@@ -38,6 +38,14 @@ tasks.test {
     useJUnitPlatform()
 }
 
+tasks.register<JavaExec>("uiRenderingCheck") {
+    group = "verification"
+    description = "Checks UI rasterization in a hidden desktop window."
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.mefabc24.sandbox.UiRenderingCheckKt")
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+}
+
 val terrainAtlasSource = layout.projectDirectory.dir("src/main/assets-src/tiles")
 val atlasOutput = layout.projectDirectory.dir("src/main/resources/atlas")
 
