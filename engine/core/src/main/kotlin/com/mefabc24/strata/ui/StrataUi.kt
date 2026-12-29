@@ -1,5 +1,6 @@
 package com.mefabc24.strata.ui
 
+import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.InputProcessor
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.ui.Label
@@ -47,6 +48,29 @@ class StrataUi internal constructor(
     )
 
     private var disposed = false
+
+    /**
+     * Logical window units per stage unit. Set on the render thread outside draw.
+     * Each UI has its own scale, initially 1. Input stays in window coordinates.
+     */
+    var scale: Float
+        get() = 1f / (stage.viewport as ScreenViewport).unitsPerPixel
+        set(value) {
+            checkActive()
+            require(value.isFinite() && value > 0f && (1f / value).isFinite())
+            val viewport = stage.viewport as ScreenViewport
+            if (viewport.unitsPerPixel == 1f / value) return
+            viewport.unitsPerPixel = 1f / value
+            resize(viewport.screenWidth, viewport.screenHeight)
+        }
+
+    /** Current framebuffer pixels per stage unit, excluding actor transforms. */
+    val physicalScaleX: Float
+        get() = physicalScale(scale, Gdx.graphics.width, Gdx.graphics.backBufferWidth)
+
+    /** Vertical counterpart of [physicalScaleX]. Neither includes an extra OS multiplier. */
+    val physicalScaleY: Float
+        get() = physicalScale(scale, Gdx.graphics.height, Gdx.graphics.backBufferHeight)
 
     internal var navigation: StrataUiNavigation? = null
 
@@ -467,6 +491,7 @@ class StrataUi internal constructor(
             height,
             true
         )
+        root.invalidateHierarchy()
     }
 
     /**
@@ -495,3 +520,6 @@ class StrataUi internal constructor(
         )
     }
 }
+
+internal fun physicalScale(scale: Float, logical: Int, pixels: Int): Float =
+    if (logical > 0 && pixels > 0) scale * pixels / logical else scale
