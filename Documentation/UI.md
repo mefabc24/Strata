@@ -25,6 +25,10 @@ The default screen UI skin and resource-path image textures are engine-owned. Ad
 
 ## Root and layouts
 
+Set `scale = 1.25f` in a screen's `ui` block for a larger stage UI. A smaller
+logical area fits in the same window. [High-resolution UI](High-Resolution-UI.md)
+shows how to change the scale at runtime, keep text sharp and read desktop scaling.
+
 `StrataUi.root` is a top-left-aligned `StrataColumn` that fills the stage. It does not consume input in empty areas. Builders exist on both `StrataUi` and nested `StrataLayout` values:
 
 ```kotlin

@@ -38,6 +38,7 @@ The first four guides are the fastest route to a working game. Read the others w
 - [Input and Picking](Input-and-Picking.md) — bindings, event consumption, UI interaction, and pick modes
 - [Screens and Worlds](Screens-and-Worlds.md) — navigation, overlays, and multiple worlds
 - [UI](UI.md) — layouts, controls, themes, and world-anchored UI
+- [High-resolution UI](High-Resolution-UI.md) — display scale, FreeType, frames, icons and migration
 - [Events and Simulation](Events-and-Simulation.md) — event bus, pause, game speed, and fixed steps
 
 **Quality**

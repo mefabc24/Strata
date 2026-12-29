@@ -16,7 +16,7 @@ Strata has no remote artifact repository. A game consumes a local checkout, eith
 
 | Artifact | Purpose | Brings along |
 | --- | --- | --- |
-| `com.mefabc24.strata:core` | The platform-independent engine | libGDX core |
+| `com.mefabc24.strata:core` | The platform-independent engine | libGDX core and FreeType |
 | `com.mefabc24.strata:desktop` | `DesktopLauncher` | `core`, the LWJGL3 backend, and desktop natives |
 | `com.mefabc24.strata:tools` | Build-time atlas packing; see [its README](../engine/tools/README.md) | libGDX tools |
 
@@ -55,6 +55,11 @@ application {
     mainClass.set("example.MainKt")
 }
 ```
+
+The desktop dependency supplies both libGDX and FreeType desktop natives at
+runtime in either setup. Other backends must supply matching natives if using
+scalable fonts. Keep [atlas tools](../engine/tools/README.md) in a separate
+build configuration.
 
 ### Option A: composite build
 
