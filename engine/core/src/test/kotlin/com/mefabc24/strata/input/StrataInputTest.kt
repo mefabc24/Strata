@@ -26,6 +26,37 @@ class StrataInputTest {
     }
 
     @Test
+    fun `shortcuts come before every ui and can be removed`() {
+        val calls = mutableListOf<String>()
+        val input = StrataInput()
+        val shortcut = processor("shortcut", calls, false)
+        input.addDebugUiProcessor(processor("debug-ui", calls, false))
+        input.setScreenUiProcessors(listOf(processor("screen", calls, false)))
+        input.addShortcutProcessor(shortcut)
+
+        input.processor.touchDown(0, 0, 0, 0)
+        assertEquals(listOf("shortcut", "debug-ui", "screen"), calls)
+        assertFailsWith<IllegalStateException> { input.addShortcutProcessor(shortcut) }
+
+        calls.clear()
+        assertTrue(input.removeShortcutProcessor(shortcut))
+        assertFalse(input.removeShortcutProcessor(shortcut))
+        input.processor.touchDown(0, 0, 0, 0)
+        assertEquals(listOf("debug-ui", "screen"), calls)
+    }
+
+    @Test
+    fun `a handled shortcut never reaches the ui`() {
+        val calls = mutableListOf<String>()
+        val input = StrataInput()
+        input.addUiProcessor(processor("ui", calls, true))
+        input.addShortcutProcessor(processor("shortcut", calls, true))
+
+        assertTrue(input.processor.touchDown(0, 0, 0, 0))
+        assertEquals(listOf("shortcut"), calls)
+    }
+
+    @Test
     fun `ui input works without a world processor`() {
         val calls = mutableListOf<String>()
         val input = StrataInput()

@@ -1,6 +1,7 @@
 package com.mefabc24.strata.desktop
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
+import com.mefabc24.strata.display.WindowMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -17,6 +18,8 @@ class DesktopSettingsTest {
         assertEquals(720, settings.height)
         assertEquals(true, settings.vsync)
         assertEquals(60, settings.foregroundFps)
+        assertEquals(true, settings.resizable)
+        assertEquals(null, settings.windowMode)
     }
 
     @Test
@@ -46,6 +49,7 @@ class DesktopSettingsTest {
             height = 540
             vsync = false
             foregroundFps = 144
+            resizable = false
         }
 
         val config = Lwjgl3ApplicationConfiguration()
@@ -56,6 +60,19 @@ class DesktopSettingsTest {
         assertEquals(540, config.field("windowHeight"))
         assertFalse(config.field("vSyncEnabled"))
         assertEquals(144, config.field("foregroundFPS"))
+        assertFalse(config.field("windowResizable"))
+    }
+
+    @Test
+    fun `a window opens with its size, position and restriction`() {
+        val config = Lwjgl3ApplicationConfiguration()
+        DesktopDisplay.configure(config, WindowMode.Windowed(1600, 900, -1200, 40))
+
+        assertEquals(1600, config.field("windowWidth"))
+        assertEquals(900, config.field("windowHeight"))
+        assertEquals(-1200, config.field("windowX"))
+        assertEquals(40, config.field("windowY"))
+        assertFalse(config.field("windowResizable"))
     }
 
     @Suppress("UNCHECKED_CAST")
