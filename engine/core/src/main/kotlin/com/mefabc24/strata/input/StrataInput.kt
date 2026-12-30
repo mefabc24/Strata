@@ -5,14 +5,16 @@ import com.badlogic.gdx.InputMultiplexer
 import com.badlogic.gdx.InputProcessor
 
 /**
- * Routes debug UI, game UI, debug tools, and game-world input in that order.
+ * Routes shortcuts, debug UI, game UI, debug tools, and game-world input in that
+ * order.
  *
- * Games normally use only [addUiProcessor] and [removeUiProcessor]. The other
- * functions connect the layers owned by the engine.
+ * Games normally use only [addUiProcessor], [addShortcutProcessor], and the
+ * functions that remove them. The others connect the layers owned by the engine.
  */
 class StrataInput(
     worldProcessor: InputProcessor? = null
 ) {
+    private val shortcutProcessors = mutableListOf<InputProcessor>()
     private val debugUiProcessors = mutableListOf<InputProcessor>()
     private val screenUiProcessors = mutableListOf<InputProcessor>()
     private val uiProcessors = mutableListOf<InputProcessor>()
@@ -62,6 +64,28 @@ class StrataInput(
         uiProcessors.removeAt(index)
         rebuild()
         return true
+    }
+
+    /**
+     * Adds a game-owned processor that receives every event before any UI.
+     *
+     * It is meant for shortcuts of the whole application, such as one that
+     * toggles the full screen. They would otherwise also reach the control that
+     * has the keyboard focus. Handle nothing else, because the UI does not see it.
+     */
+    fun addShortcutProcessor(processor: InputProcessor) {
+        check(shortcutProcessors.none { it === processor }) {
+            "This shortcut input processor is already registered."
+        }
+        shortcutProcessors += processor
+        rebuild()
+    }
+
+    /** Removes a previously registered shortcut processor. Returns whether it was registered. */
+    fun removeShortcutProcessor(processor: InputProcessor): Boolean {
+        val removed = shortcutProcessors.removeAll { it === processor }
+        if (removed) rebuild()
+        return removed
     }
 
     /**
@@ -152,6 +176,7 @@ class StrataInput(
 
     private fun rebuild() {
         uiRouter.clear()
+        shortcutProcessors.forEach(uiRouter::addProcessor)
         debugUiProcessors.forEach(uiRouter::addProcessor)
         screenUiProcessors.forEach(uiRouter::addProcessor)
         uiProcessors.forEach(uiRouter::addProcessor)
