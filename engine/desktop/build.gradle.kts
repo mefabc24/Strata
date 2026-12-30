@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "com.mefabc24.strata"
-version = "0.3.0"
+version = "0.4.0"
 
 dependencies {
     api(project(":engine:core"))
