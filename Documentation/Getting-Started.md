@@ -40,7 +40,7 @@ repositories {
     mavenCentral()
 }
 
-val strataVersion = "0.3.0"
+val strataVersion = "0.4.0"
 
 dependencies {
     implementation("com.mefabc24.strata:core:$strataVersion")
@@ -66,6 +66,10 @@ build configuration.
 Update `strataVersion` for all three artifacts. Existing bitmap skins and
 the default UI scale work unchanged. Follow the [UI migration guide](High-Resolution-UI.md#migration)
 to adopt physical scaling, FreeType fonts and pixel-aligned drawables.
+
+### Migrating from 0.3.0 to 0.4.0
+
+Update `strataVersion` for all three artifacts. Everything is an addition: [`Display`](Display.md) for monitors and window modes, `DesktopSettings.resizable` and `windowMode`, and `StrataInput.addShortcutProcessor`.
 
 ### Option A: composite build
 
@@ -204,7 +208,7 @@ fun main() {
 
 Start it with `./gradlew run`. Move the camera with WASD or the middle mouse button, and zoom with the wheel.
 
-`DesktopSettings` defaults to the values above except for the title, whose default is `"Strata Engine"`. A foreground FPS of `0` is accepted by the backend configuration.
+`DesktopSettings` defaults to the values above except for the title, whose default is `"Strata Engine"`. A foreground FPS of `0` is accepted by the backend configuration. See [Display](Display.md) for full screen and other window modes.
 
 ## What happens at startup
 

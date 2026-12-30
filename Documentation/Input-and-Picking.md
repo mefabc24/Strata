@@ -211,6 +211,8 @@ override fun onReady() {
 
 Such processors run after the screen UI and before the world, in the order in which they were added. Return `true` only for handled events, because everything else would no longer reach the world and the camera. Remove a processor with `removeUiProcessor` when it is no longer needed.
 
+A shortcut of the whole application, such as Alt+Enter for the full screen, has to come before the UI, which would otherwise also use the key. Register it with `strata.input.addShortcutProcessor` and remove it with `removeShortcutProcessor`. It sees every event first, so handle nothing but the shortcut itself.
+
 A custom processor has limitations:
 
 - It does not receive events that a screen UI consumed, or anything below a blocking overlay.

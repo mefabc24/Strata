@@ -29,6 +29,7 @@ The first four guides are the fastest route to a working game. Read the others w
 - [Visuals and Animation](Visuals-and-Animation.md) — animated, stateful, and directional visuals, and settings per state
 - [Assets](Assets.md) — classpath paths, sheets, atlases, loading, and alpha masks
 - [Texture-atlas tools](../engine/tools/README.md) — packing atlases in the build of a game
+- [Display](Display.md) — monitors, window modes, and full screen
 - [Camera](Camera.md) — movement, dragging, zoom, bounds, and viewports
 - [Audio](Audio.md) — sounds, categories, music, and volume
 
