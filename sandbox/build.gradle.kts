@@ -46,6 +46,14 @@ tasks.register<JavaExec>("uiRenderingCheck") {
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
 }
 
+tasks.register<JavaExec>("displayCheck") {
+    group = "verification"
+    description = "Switches every connected monitor through all kinds of windows and back."
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.mefabc24.sandbox.DisplayCheckKt")
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+}
+
 val terrainAtlasSource = layout.projectDirectory.dir("src/main/assets-src/tiles")
 val atlasOutput = layout.projectDirectory.dir("src/main/resources/atlas")
 
